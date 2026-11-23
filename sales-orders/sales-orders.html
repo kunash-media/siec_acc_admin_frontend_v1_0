@@ -2031,8 +2031,8 @@
     function openSOModal(existing) {
       var e = existing || {
         number: 'Auto-generated on save',
-        date: new Date().toISOString().split('T')[0],
-        expectedDelivery: new Date(new Date().setDate(new Date().getDate() + 30)).toISOString().split('T')[0],
+        date: soToday(),
+        expectedDelivery: soAddDays(30),
         clientId: '',
         clientName: '',
         deliveryLocation: '',
@@ -2060,9 +2060,9 @@
           <!-- Header Fields -->
           <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
             ${fld('SO #', '<input type="text" class="form-input" id="f_number" value="' + esc(e.number) + '" disabled>')}
-            ${fld('Date *', '<input type="date" class="form-input" id="f_date" value="' + esc(e.date) + '">')}
-            ${fld('Client *', '<div id="f_client_host"></div>')}
-            ${fld('Expected Delivery *', '<input type="date" class="form-input" id="f_delivery" value="' + esc(e.expectedDelivery) + '">')}
+            ${fld('Date *', '<input type="date" class="form-input" id="f_date" data-so="date" data-orig="' + (isEdit ? esc(e.date) : '') + '" min="' + soMinFor(isEdit ? e.date : '') + '" value="' + esc(e.date) + '" onchange="onSoDateChange()"><div class="so-err hidden text-[9.5px] text-red-500 mt-0.5"></div>')}
+            ${fld('Client *', '<div id="f_client_host"></div><div id="f_client_err" class="hidden text-[9.5px] text-red-500 mt-0.5"></div>')}
+            ${fld('Expected Delivery *', '<input type="date" class="form-input" id="f_delivery" data-so="delivery" data-orig="' + (isEdit ? esc(e.expectedDelivery) : '') + '" min="' + soMinFor(isEdit ? e.expectedDelivery : '') + '" value="' + esc(e.expectedDelivery) + '" onchange="soCheck(this)"><div class="so-err hidden text-[9.5px] text-red-500 mt-0.5"></div>')}
           </div>
 
           <div class="grid grid-cols-2 md:grid-cols-3 gap-3 mt-2">
@@ -2139,6 +2139,7 @@
         fetchPage: fetchClients,
         onChange: function(sel, raw) {
           modalState.client = sel;
+          soCheckClient();
           if (raw) autofillDeliveryLocation(raw);
         }
       });
@@ -2266,7 +2267,45 @@
     var SO_SEARCH_DEBOUNCE = 350;
     var soSearchTimer = null, soLastSearch = '';
 
+     function soPad(n) { return (n < 10 ? '0' : '') + n; }
+    function soDateStr(d) { return d.getFullYear() + '-' + soPad(d.getMonth() + 1) + '-' + soPad(d.getDate()); }
+    function soToday() { return soDateStr(new Date()); }
+    function soAddDays(n) { var d = new Date(); d.setDate(d.getDate() + n); return soDateStr(d); }
+    // earliest selectable date: today, or the saved date when editing an order that is already in the past
+    function soMinFor(orig) { var t = soToday(); return (orig && orig < t) ? orig : t; }
+
+    function onSoDateChange() {
+      var d = document.getElementById('f_date'), v = document.getElementById('f_delivery');
+      if (!d || !v) return;
+      var floor = soMinFor(v.dataset.orig);
+      v.min = (d.value && d.value > floor) ? d.value : floor;
+      soCheck(d);
+      if (v.value) soCheck(v);
+    }
+
+    function soCheckClient() {
+      var host = document.getElementById('f_client_host'), box = document.getElementById('f_client_err');
+      if (!host) return true;
+      var bad = !(modalState.client && modalState.client.value);
+      var trg = host.querySelector('.ss-trigger');
+      if (trg) trg.style.borderColor = bad ? '#ef4444' : '';
+      if (box) { box.textContent = bad ? 'Client is required' : ''; box.classList.toggle('hidden', !bad); }
+      return !bad;
+    }
+
     var SO_RULES = {
+      date: function (raw, el) {
+        if (!raw) return 'Order date is required';
+        if (raw !== el.dataset.orig && raw < soToday()) return 'Order date cannot be earlier than today';
+        return '';
+      },
+      delivery: function (raw, el) {
+        if (!raw) return 'Expected delivery date is required';
+        if (raw !== el.dataset.orig && raw < soToday()) return 'Expected delivery cannot be earlier than today';
+        var d = document.getElementById('f_date');
+        if (d && d.value && raw < d.value) return 'Expected delivery cannot be before the order date';
+        return '';
+      },
       qty: function (raw, el) {
         if (raw === '') return (el.validity && el.validity.badInput) ? 'Enter a valid number' : 'Quantity is required';
         var v = Number(raw);
@@ -2307,6 +2346,7 @@
       document.querySelectorAll('#modalRoot [data-so]').forEach(function (el) {
         if (!soCheck(el) && !first) first = el;
       });
+      if (!soCheckClient() && !first) first = document.querySelector('#f_client_host .ss-trigger');
       return first;
     }
 

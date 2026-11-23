@@ -414,7 +414,15 @@
               <h1 class="page-title text-gray-900">Delivery Challan</h1>
               <p class="page-subtitle mt-0.5">Record physical delivery of goods. Dispatch to reduce stock, then mark delivered.</p>
             </div>
-            <div class="flex gap-2 flex-wrap">
+            <div class="flex gap-2 flex-wrap items-center">
+              <div class="relative">
+                <span class="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400"><i class="fa-solid fa-magnifying-glass text-[10px]"></i></span>
+                <input type="text" id="searchInput" oninput="onDcSearchInput()" autocomplete="off" placeholder="Search DC #, client, SO… (min 3 letters)"
+                  class="w-56 sm:w-72 border border-gray-200 bg-white rounded-lg pl-7 pr-3 py-2 text-[11px] outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition placeholder:text-gray-400">
+              </div>
+              <button onclick="resetDC()" title="Reset search & filters" class="filter-btn inline-flex items-center gap-1.5 bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 font-semibold rounded-lg transition">
+                <i class="fa-solid fa-rotate-left text-[10px]"></i> Reset
+              </button>
               <div class="relative inline-block" data-dd-trigger>
                 <button onclick="toggleFilterDD()" class="filter-btn inline-flex items-center gap-1.5 bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 font-semibold rounded-lg transition">
                   <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -817,16 +825,35 @@
     }
 
     // ============================================================= LIST / STATS / FILTERS
-        function canDo(action) { return !window.NavSidebar || NavSidebar.can('delivery-challan', action); }
+    function canDo(action) { return !window.NavSidebar || NavSidebar.can('delivery-challan', action); }
     function gateCreate() {
       document.querySelectorAll('[onclick^="openAddDC"]').forEach(function (el) { el.style.display = canDo('CREATE') ? '' : 'none'; });
     }
     function filterDC() { currentPage = 1; clearTimeout(searchTimer); searchTimer = setTimeout(renderDC, 350); }
+    var DC_SEARCH_MIN = 3;        // change to 2 to start earlier
+    var dcLastSearch = '';
+    function onDcSearchInput() {
+      var si = document.getElementById('searchInput');
+      var v = si ? si.value.trim() : '';
+      var eff = v.length >= DC_SEARCH_MIN ? v : '';
+      clearTimeout(searchTimer);
+      if (eff === dcLastSearch) return;
+      searchTimer = setTimeout(function () { dcLastSearch = eff; currentPage = 1; renderDC(); }, 350);
+    }
+    function resetDC() {
+      document.getElementById('filterStatus').value = 'all';
+      document.getElementById('filterCustomer').value = 'all';
+      var si = document.getElementById('searchInput'); if (si) si.value = '';
+      dcLastSearch = ''; clearTimeout(searchTimer);
+      document.querySelectorAll('[data-dd-menu]').forEach(function (m) { m.classList.add('hidden'); });
+      currentPage = 1; renderDC();
+    }
     function goToPage(p) { currentPage = p; renderDC(); }
     function changePageSize(v) { pageSize = parseInt(v, 10) || 25; currentPage = 1; renderDC(); }
     function clearFilters() {
       document.getElementById('filterStatus').value = 'all'; document.getElementById('filterCustomer').value = 'all';
       var si = document.getElementById('searchInput'); if (si) si.value = '';
+      dcLastSearch = ''; clearTimeout(searchTimer);
       currentPage = 1; renderDC(); toggleFilterDD();
     }
     async function loadStats() {
@@ -846,7 +873,10 @@
       var st = document.getElementById('filterStatus').value, cid = document.getElementById('filterCustomer').value;
       if (st && st !== 'all') p.set('status', st.toUpperCase());
       if (cid && cid !== 'all') p.set('clientPrimeId', cid);
-      if (si && si.value.trim()) p.set('search', si.value.trim());
+       var term = si ? si.value.trim() : '';
+      if (term.length >= DC_SEARCH_MIN) p.set('search', term);
+      var fb = document.getElementById('filterBadge'), fn = (st !== 'all' ? 1 : 0) + (cid !== 'all' ? 1 : 0);
+      if (fb) { fb.textContent = fn; fb.classList.toggle('hidden', !fn); }
       p.set('pageNumber', currentPage); p.set('pageSize', pageSize);
       var res;
       try { res = await apiFetch(DS + '/get-all-dcs?' + p.toString(), { method: 'GET' }); }
@@ -998,10 +1028,8 @@
         '<td class="px-2 py-1" style="min-width:190px"><button type="button" class="form-input text-left item-pick" onclick="pickProduct(this)">' + (i.name ? escH(i.name) : 'Select item…') + '</button></td>' +
         '<td class="px-2 py-1" style="min-width:200px"><textarea rows="2" class="form-input item-desc" placeholder="Description">' + escH(i.desc || '') + '</textarea></td>' +
         '<td class="px-2 py-1"><input class="form-input item-hsn" style="width:70px" value="' + escH(i.hsn || '') + '"></td>' +
-        '<td class="px-2 py-1"><input type="number" class="form-input item-qty" style="width:62px" value="' + (i.qty != null ? i.qty : 1) + '" onchange="calcDcTotal()"></td>' +
-        '<td class="px-2 py-1"><input type="number" class="form-input item-rate" style="width:92px" value="' + (i.rate != null ? i.rate : 0) + '" onchange="calcDcTotal()"></td>' +
-        '<td class="px-2 py-1"><input type="number" class="form-input item-gst" style="width:54px" value="' + (i.gst != null ? i.gst : 0) + '" onchange="calcDcTotal()"></td>' +
-        '<td class="px-2 py-1"><input class="form-input item-serial" style="width:110px" placeholder="Internal only" value="' + escH(i.serial || '') + '"></td>' +
+        '<td class="px-2 py-1"><input type="number" min="0.001" step="any" data-dc="qty" class="form-input item-qty" style="width:72px" value="' + (i.qty != null ? i.qty : 1) + '" onkeydown="dcBlockKeys(event)" oninput="onDcFieldInput(this)"><div class="dc-err hidden text-[9.5px] text-red-500 mt-0.5" style="max-width:110px"></div></td>' +        '<td class="px-2 py-1"><input type="number" class="form-input item-rate" style="width:92px" value="' + (i.rate != null ? i.rate : 0) + '" onchange="calcDcTotal()"></td>' +
+        '<td class="px-2 py-1"><input type="number" min="0" max="100" step="0.01" data-dc="gst" class="form-input item-gst" style="width:64px" value="' + (i.gst != null ? i.gst : 0) + '" onkeydown="dcBlockKeys(event)" oninput="onDcFieldInput(this)"><div class="dc-err hidden text-[9.5px] text-red-500 mt-0.5" style="max-width:110px"></div></td>' +        '<td class="px-2 py-1"><input class="form-input item-serial" style="width:110px" placeholder="Internal only" value="' + escH(i.serial || '') + '"></td>' +
         '<td class="px-2 py-1 text-center"><button onclick="removeLineItem(this)" class="text-red-500 hover:text-red-700 transition">' + iconX() + '</button></td></tr>';
     }
     function addLineItem() {
@@ -1024,6 +1052,7 @@
           r.querySelector('.item-rate').value = o.price != null ? o.price : 0;
           r.querySelector('.item-hsn').value = o.hsn;
           r.querySelector('.item-gst').value = o.gst != null ? o.gst : 0;
+          dcCheck(r.querySelector('.item-gst'));
           calcDcTotal();
         }
       });
@@ -1082,11 +1111,59 @@
       document.getElementById('f_total').value = fm(sub + tax);
       document.getElementById('f_taxInfo').textContent = (same ? 'CGST + SGST' : 'IGST') + ': ' + fm(tax) + ' (company state ' + (company.stateCode || '?') + ' vs supply state ' + (posCode || '?') + ')';
     }
+     // ---------- Field validation: inline errors, nothing silently dropped ----------
+    function dcPad(n) { return (n < 10 ? '0' : '') + n; }
+    function dcToday() { var d = new Date(); return d.getFullYear() + '-' + dcPad(d.getMonth() + 1) + '-' + dcPad(d.getDate()); }
+    function dcMinFor(orig) { var t = dcToday(); return (orig && orig < t) ? orig : t; }
+    function dcBlockKeys(ev) { if (['-', '+', 'e', 'E'].indexOf(ev.key) !== -1) ev.preventDefault(); }
+
+    var DC_RULES = {
+      date: function (raw, el) {
+        if (!raw) return 'Challan date is required';
+        if (raw !== el.dataset.orig && raw < dcToday()) return 'Challan date cannot be earlier than today';
+        return '';
+      },
+      qty: function (raw, el) {
+        if (raw === '') return (el.validity && el.validity.badInput) ? 'Enter a valid number' : 'Quantity is required';
+        var v = Number(raw);
+        if (!isFinite(v)) return 'Enter a valid number';
+        if (v <= 0) return 'Quantity must be greater than 0';
+        if (!/^\d+(\.\d{1,3})?$/.test(raw)) return 'Up to 3 decimals allowed';
+        return '';
+      },
+      gst: function (raw, el) {
+        if (raw === '') return (el.validity && el.validity.badInput) ? 'Enter a valid number' : 'Enter GST % (0 for none)';
+        var v = Number(raw);
+        if (!isFinite(v) || v < 0 || v > 100) return 'GST must be between 0 and 100';
+        if (!/^\d+(\.\d{1,2})?$/.test(raw)) return 'Up to 2 decimals allowed';
+        return '';
+      }
+    };
+    function dcSetErr(el, msg) {
+      el.style.borderColor = msg ? '#ef4444' : '';
+      var box = el.parentNode ? el.parentNode.querySelector('.dc-err') : null;
+      if (box) { box.textContent = msg || ''; box.classList.toggle('hidden', !msg); }
+    }
+    function dcCheck(el) {
+      var rule = DC_RULES[el.dataset.dc]; if (!rule) return true;
+      var msg = rule(String(el.value).trim(), el);
+      dcSetErr(el, msg);
+      return !msg;
+    }
+    function onDcFieldInput(el) { dcCheck(el); calcDcTotal(); }
+    function validateDcForm() {
+      var first = null;
+      document.querySelectorAll('#modalRoot [data-dc]').forEach(function (el) {
+        if (!dcCheck(el) && !first) first = el;
+      });
+      return first;
+    }
+
     function openAddDC() { openDcModal(null); }
     function editDC(id) { var d = findDc(id); if (d) openDcModal(d); }
 
     function openDcModal(ex) {
-      var today = new Date().toISOString().split('T')[0];
+      var today = dcToday();
       var first = !ex && customers[0] ? customers[0] : null;
       var e = ex || { number: 'Auto-generated on save', date: today, type: 'OTHERS', items: [], notes: '', ref: '', soNumber: '', projectCode: '' };
       _editCust = ex ? { id: ex.customerId, name: ex.customerName, contactName: ex.contactName, gst: ex.customerGST, email: ex.customerEmail, state: ex.customerState, stateCode: ex.customerStateCode, country: ex.customerCountry, address: ex.customerAddress } : null;
@@ -1104,7 +1181,7 @@
         '<div class="px-5 py-4 modal-scroll">' +
         '<div class="grid grid-cols-2 md:grid-cols-4 gap-3">' +
         fld('DC #', '<input class="form-input" value="' + escH(e.number) + '" disabled>') +
-        fld('Date *', '<input type="date" class="form-input" id="f_date" value="' + e.date + '">') +
+        fld('Date *', '<input type="date" class="form-input" id="f_date" data-dc="date" data-orig="' + (ex ? e.date : '') + '" min="' + dcMinFor(ex ? e.date : '') + '" value="' + e.date + '" onchange="dcCheck(this)"><div class="dc-err hidden text-[9.5px] text-red-500 mt-0.5"></div>') +
         fld('Client *', '<button type="button" id="f_clientBtn" class="form-input text-left" data-id="' + cId + '" onclick="pickClient(this)">' + escH(cName) + '</button>') +
         fld('Challan Type *', '<select class="form-input" id="f_type" onchange="toggleDest()">' + typeOpts + '</select>') + '</div>' +
         '<div class="grid grid-cols-2 md:grid-cols-4 gap-3 mt-2">' +
@@ -1135,6 +1212,13 @@
     }
 
     async function saveDC(existingId) {
+      var badEl = validateDcForm();
+      if (badEl) {
+        badEl.scrollIntoView({ block: 'center' });
+        badEl.focus();
+        showToast('Please fix the highlighted fields', 'error');
+        return;
+      }
       var g = function (i) { return document.getElementById(i).value; }, cb = document.getElementById('f_clientBtn');
       var cust = customers.find(function (c) { return String(c.id) === String(cb.dataset.id); }) || _editCust;
       var items = readItems().filter(function (i) { return i.name && i.qty > 0 && i.rate >= 0; });

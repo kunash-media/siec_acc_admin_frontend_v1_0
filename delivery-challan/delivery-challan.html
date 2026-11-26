@@ -1028,7 +1028,8 @@
         '<td class="px-2 py-1" style="min-width:190px"><button type="button" class="form-input text-left item-pick" onclick="pickProduct(this)">' + (i.name ? escH(i.name) : 'Select item…') + '</button></td>' +
         '<td class="px-2 py-1" style="min-width:200px"><textarea rows="2" class="form-input item-desc" placeholder="Description">' + escH(i.desc || '') + '</textarea></td>' +
         '<td class="px-2 py-1"><input class="form-input item-hsn" style="width:70px" value="' + escH(i.hsn || '') + '"></td>' +
-        '<td class="px-2 py-1"><input type="number" min="0.001" step="any" data-dc="qty" class="form-input item-qty" style="width:72px" value="' + (i.qty != null ? i.qty : 1) + '" onkeydown="dcBlockKeys(event)" oninput="onDcFieldInput(this)"><div class="dc-err hidden text-[9.5px] text-red-500 mt-0.5" style="max-width:110px"></div></td>' +        '<td class="px-2 py-1"><input type="number" class="form-input item-rate" style="width:92px" value="' + (i.rate != null ? i.rate : 0) + '" onchange="calcDcTotal()"></td>' +
+        '<td class="px-2 py-1"><input type="number" min="0.001" step="any" data-dc="qty" class="form-input item-qty" style="width:72px" value="' + (i.qty != null ? i.qty : 1) + '" onkeydown="dcBlockKeys(event)" oninput="onDcFieldInput(this)"><div class="dc-err hidden text-[9.5px] text-red-500 mt-0.5" style="max-width:110px"></div></td>' +        
+        '<td class="px-2 py-1"><input type="number" min="0.01" step="0.01" data-dc="rate" class="form-input item-rate" style="width:100px" value="' + (i.rate != null ? i.rate : '') + '" onkeydown="dcBlockKeys(event)" oninput="onDcFieldInput(this)"><div class="dc-err hidden text-[9.5px] text-red-500 mt-0.5" style="max-width:120px"></div></td>' +
         '<td class="px-2 py-1"><input type="number" min="0" max="100" step="0.01" data-dc="gst" class="form-input item-gst" style="width:64px" value="' + (i.gst != null ? i.gst : 0) + '" onkeydown="dcBlockKeys(event)" oninput="onDcFieldInput(this)"><div class="dc-err hidden text-[9.5px] text-red-500 mt-0.5" style="max-width:110px"></div></td>' +        '<td class="px-2 py-1"><input class="form-input item-serial" style="width:110px" placeholder="Internal only" value="' + escH(i.serial || '') + '"></td>' +
         '<td class="px-2 py-1 text-center"><button onclick="removeLineItem(this)" class="text-red-500 hover:text-red-700 transition">' + iconX() + '</button></td></tr>';
     }
@@ -1049,7 +1050,9 @@
         onPick: function (o) {
           var r = btn.closest('tr'); r.dataset.pid = o.pid || ''; r.dataset.vid = o.vid || ''; r.dataset.name = o.name; r.dataset.unit = o.unit || '';
           btn.textContent = o.name;
-          r.querySelector('.item-rate').value = o.price != null ? o.price : 0;
+          var rateEl = r.querySelector('.item-rate');
+          rateEl.value = (o.price != null && Number(o.price) > 0) ? o.price : '';
+          dcCheck(rateEl);
           r.querySelector('.item-hsn').value = o.hsn;
           r.querySelector('.item-gst').value = o.gst != null ? o.gst : 0;
           dcCheck(r.querySelector('.item-gst'));
@@ -1131,6 +1134,16 @@
         if (!/^\d+(\.\d{1,3})?$/.test(raw)) return 'Up to 3 decimals allowed';
         return '';
       },
+      
+      rate: function (raw, el) {
+        if (raw === '') return (el.validity && el.validity.badInput) ? 'Enter a valid number' : 'Rate is required';
+        var v = Number(raw);
+        if (!isFinite(v)) return 'Enter a valid number';
+        if (v <= 0) return 'Rate must be greater than 0';
+        if (!/^\d+(\.\d{1,2})?$/.test(raw)) return 'Up to 2 decimals allowed';
+        return '';
+      },
+
       gst: function (raw, el) {
         if (raw === '') return (el.validity && el.validity.badInput) ? 'Enter a valid number' : 'Enter GST % (0 for none)';
         var v = Number(raw);

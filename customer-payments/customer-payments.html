@@ -499,8 +499,7 @@
               <div class="flex flex-wrap items-center gap-2">
                 <div class="relative">
                   <span class="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg></span>
-                  <input id="searchInput" oninput="filterPayments()" class="form-input pl-8 w-52" placeholder="Search customer...">
-                </div>
+                  <input id="searchInput" oninput="onPaySearchInput()" autocomplete="off" class="form-input pl-8 w-64" placeholder="Customer, receipt, reference… (min 3 letters)">                </div>
                 <select id="filterCustomer" onchange="filterPayments()" class="form-input w-44"><option value="all">All Customers</option></select>
                 <select id="filterMode" onchange="filterPayments()" class="form-input w-36"><option value="all">All Modes</option></select>
                 <button onclick="clearFilters()" class="text-[10px] font-semibold text-primary hover:underline px-2">Clear</button>
@@ -622,16 +621,64 @@
     }
 
     function calculatedOutstanding(p){
-      return Math.max(Number(p.allocatedAmount||0)-Number(p.amount||0),0);
+      return Number(p.outstandingAmount||0);
     }
 
+     var PAY_MAX=100000000, PAY_REF_MODES=['bank transfer','upi','cheque'], currentEditPayment=null, _paySaving=false;
+    function payToday(){var d=new Date();return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);}
+    function recvSum(list){return list.reduce(function(s,p){return p.status==='received'?s+p.amount:s;},0);}
+    // one count per invoice: total and current balance come from the invoice, not from each payment
+    function invAgg(list){var seen={},t=0,b=0;list.forEach(function(p){if(!p.invoicePrimeId||seen[p.invoicePrimeId])return;seen[p.invoicePrimeId]=1;t+=p.allocatedAmount;b+=p.outstandingAmount;});return{total:t,outstanding:b};}
+    function invBalance(i){
+      var total=Number(i.invoiceTotalAmountInr||i.invoiceTotalAmount||0),paid=Number(i.invoicePaidAmount||0);
+      var own=currentEditPayment&&String(currentEditPayment.invoicePrimeId)===String(i.invoicePrimeId)&&currentEditPayment.status==='received'?currentEditPayment.amount:0;
+      return Math.max(total-paid+own,0);
+    }
+    function invSelectable(i){
+      var s=String(i.invoiceStatus||'').toUpperCase();
+      if(['CANCELLED','CANCELED','VOID'].indexOf(s)!==-1)return false;
+      if(currentEditPayment&&String(currentEditPayment.invoicePrimeId)===String(i.invoicePrimeId))return true;
+      return s!=='PAID'&&invBalance(i)>0;
+    }
+    function payRefRequired(){return PAY_REF_MODES.indexOf(((document.getElementById('p_mode')||{}).value||'').toLowerCase())!==-1;}
+    function onPayModeChange(silent){var r=document.getElementById('p_reference');if(!r)return;r.placeholder=payRefRequired()?'Required for this mode':'Transaction / cheque number (optional)';if(!silent)payCheck(r);}
+    function paySetErr(el,msg){el.style.borderColor=msg?'#ef4444':'';var b=el.parentNode?el.parentNode.querySelector('.pay-err'):null;if(b){b.textContent=msg||'';b.classList.toggle('hidden',!msg);}}
+    function payCheck(el){
+      var raw=String(el.value==null?'':el.value).trim(),msg='';
+      if(el.id==='p_date'){
+        if(!raw)msg='Payment date is required';
+        else if(raw>payToday()&&raw!==el.dataset.orig)msg='Payment date cannot be in the future';
+      }else if(el.id==='p_customer'){
+        if(!raw)msg='Customer is required';
+      }else if(el.id==='p_amount'){
+        var v=Number(raw);
+        if(raw==='')msg=(el.validity&&el.validity.badInput)?'Enter a valid number':'Amount is required';
+        else if(!isFinite(v)||v<=0)msg='Amount must be greater than 0';
+        else if(!/^\d+(\.\d{1,2})?$/.test(raw))msg='Up to 2 decimal places allowed';
+        else if(v>PAY_MAX)msg='Amount cannot exceed ₹10,00,00,000';
+        else{
+          var sel=document.getElementById('p_invoiceSelect'),inv=sel&&sel.value?customerInvoices.find(function(i){return String(i.invoicePrimeId)===String(sel.value);}):null;
+          if(inv&&v>invBalance(inv)+0.0001)msg='Amount exceeds the invoice balance ('+money(invBalance(inv))+')';
+        }
+      }else if(el.id==='p_reference'){
+        if(!raw&&payRefRequired())msg='Reference number is required for '+document.getElementById('p_mode').value;
+        else if(raw.length>100)msg='Reference is too long (max 100)';
+        else if(raw){
+          var dup=payments.find(function(p){return p.reference&&p.reference.toLowerCase()===raw.toLowerCase()&&p.id!==currentPaymentEditId&&p.status!=='bounced';});
+          if(dup)msg='Already used by receipt '+dup.number;
+        }
+      }
+      paySetErr(el,msg);return !msg;
+    }
+    function payValidateAll(){var first=null;['p_date','p_customer','p_amount','p_reference'].forEach(function(id){var el=document.getElementById(id);if(el&&!payCheck(el)&&!first)first=el;});return first;}
+
     function renderStats(){
-      var today=new Date().toISOString().split('T')[0];
+      var today=payToday();
       var month=today.substring(0,7);
       var totalReceived=payments.filter(function(p){return p.status==='received';}).reduce(function(s,p){return s+p.amount;},0);
       var monthTotal=payments.filter(function(p){return p.date.substring(0,7)===month&&p.status==='received';}).reduce(function(s,p){return s+p.amount;},0);
       var todayTotal=payments.filter(function(p){return p.date===today&&p.status==='received';}).reduce(function(s,p){return s+p.amount;},0);
-      var outstanding=payments.reduce(function(s,p){return s+calculatedOutstanding(p);},0);
+       var outstanding=invAgg(payments).outstanding;
       document.getElementById('totalPayments').textContent=payments.length;
       document.getElementById('totalReceived').textContent=money(totalReceived);
       document.getElementById('thisMonth').textContent=money(monthTotal);
@@ -640,36 +687,43 @@
       document.getElementById('outstandingAmount').textContent=money(outstanding);
     }
 
+    // FIND (the whole function buildFilteredSummaries, from "function buildFilteredSummaries(){" to its closing brace) — REPLACE WITH:
+    var PAY_SEARCH_MIN=3, payLastSearch='', payTimer=null;
+    function onPaySearchInput(){
+      var v=((document.getElementById('searchInput')||{}).value||'').trim();
+      var eff=v.length>=PAY_SEARCH_MIN?v.toLowerCase():'';
+      clearTimeout(payTimer);
+      if(eff===payLastSearch)return;
+      payTimer=setTimeout(function(){payLastSearch=eff;renderSummaryTable();},300);
+    }
     function buildFilteredSummaries(){
-      var q=((document.getElementById('searchInput')||{}).value||'').toLowerCase().trim();
+      var q=payLastSearch;
       var clientId=(document.getElementById('filterCustomer')||{}).value||'all';
       var mode=(document.getElementById('filterMode')||{}).value||'all';
       if(!q&&clientId==='all'&&mode==='all'&&summaries.length){
         return summaries.slice().sort(function(a,b){return String(b.lastPaymentDate||'').localeCompare(String(a.lastPaymentDate||''));});
       }
-      var source=payments.filter(function(p){
-        var text=(p.clientStrId+' '+p.customerName+' '+p.customerCompanyName).toLowerCase();
-        return (!q||text.indexOf(q)!==-1)&&(!clientId||clientId==='all'||p.clientStrId===clientId)&&(!mode||mode==='all'||p.mode===mode);
+      var groups={};
+      payments.forEach(function(p){
+        var text=[p.clientStrId,p.customerName,p.customerCompanyName,p.number,p.reference,p.invoiceReference,p.mode,p.bankAccount,p.notes,p.status].join(' ').toLowerCase();
+        if((q&&text.indexOf(q)===-1)||(clientId!=='all'&&p.clientStrId!==clientId)||(mode!=='all'&&p.mode!==mode))return;
+        var key=p.clientStrId||p.customerName;if(!key)return;
+        if(!groups[key])groups[key]={p:p,list:[]};
+        groups[key].list.push(p);
       });
-      var map={};
-      source.forEach(function(p){
-        var key=p.clientStrId||p.customerName;
-        if(!key)return;
-        if(!map[key])map[key]={clientPrimeId:p.clientPrimeId,clientStrId:p.clientStrId,customerName:p.customerName,customerCompanyName:p.customerCompanyName,totalTransactions:0,totalPayment:0,totalAllocated:0,outstanding:0,lastPaymentDate:''};
-        map[key].totalTransactions++;
-        map[key].totalPayment+=p.amount;
-        map[key].totalAllocated+=p.allocatedAmount;
-        map[key].outstanding+=calculatedOutstanding(p);
-        if(!map[key].lastPaymentDate||p.date>map[key].lastPaymentDate)map[key].lastPaymentDate=p.date;
-      });
-      return Object.keys(map).map(function(k){return map[k];}).sort(function(a,b){return String(b.lastPaymentDate||'').localeCompare(String(a.lastPaymentDate||''));});
+      return Object.keys(groups).map(function(k){
+        var g=groups[k],a=invAgg(g.list),last='';
+        g.list.forEach(function(p){if(!last||p.date>last)last=p.date;});
+        return {clientPrimeId:g.p.clientPrimeId,clientStrId:g.p.clientStrId,customerName:g.p.customerName,customerCompanyName:g.p.customerCompanyName,
+          totalTransactions:g.list.length,totalPayment:recvSum(g.list),totalAllocated:a.total,outstanding:a.outstanding,lastPaymentDate:last};
+      }).sort(function(a,b){return String(b.lastPaymentDate||'').localeCompare(String(a.lastPaymentDate||''));});
     }
+
 
     function renderAll(){renderStats();renderCustomerOptions();renderSummaryTable();gateCreate();}
     
     function filterPayments(){renderSummaryTable();}
-    function clearFilters(){document.getElementById('searchInput').value='';document.getElementById('filterCustomer').value='all';document.getElementById('filterMode').value='all';renderSummaryTable();}
-
+    function clearFilters(){document.getElementById('searchInput').value='';payLastSearch='';clearTimeout(payTimer);document.getElementById('filterCustomer').value='all';document.getElementById('filterMode').value='all';renderSummaryTable();}
     function renderSummaryTable(){
       var rows=buildFilteredSummaries();
       var body='';
@@ -708,7 +762,7 @@
       else closeModal();
     }
     function modalHeader(title,subtitle){return '<div class="flex items-start justify-between px-5 py-3.5 bg-white sticky top-0 z-10"><div><h3 class="modal-title text-gray-900">'+esc(title)+'</h3>'+(subtitle?'<p class="modal-subtitle mt-0.5">'+esc(subtitle)+'</p>':'')+'</div><button onclick="closePaymentChild()" class="w-7 h-7 rounded-lg hover:bg-gray-100 flex items-center justify-center text-gray-400 hover:text-gray-700">'+iconX()+'</button></div>';}
-    function modalFooter(label,saveAttr){return '<div class="payment-modal-footer flex items-center justify-end gap-2 px-5 py-3 bg-white"><button onclick="closePaymentChild()" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-gray-600 border border-gray-200 hover:bg-gray-50">Cancel</button><button '+saveAttr+' class="px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-primary hover:bg-primary-dark shadow-sm flex items-center gap-1.5">'+iconSave()+esc(label)+'</button></div>';}
+    function modalFooter(label,saveAttr){return '<div class="payment-modal-footer flex items-center justify-end gap-2 px-5 py-3 bg-white"><button onclick="closePaymentChild()" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-gray-600 border border-gray-200 hover:bg-gray-50">Cancel</button><button id="paySaveBtn" '+saveAttr+' class="px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-primary hover:bg-primary-dark shadow-sm flex items-center gap-1.5">'+iconSave()+esc(label)+'</button></div>';}
     function fld(label,inputHtml){return '<div class="mb-2"><label class="form-label">'+esc(label)+'</label>'+inputHtml+'</div>';}
 
     function canDo(a){return !window.NavSidebar||NavSidebar.can('customer-payments',a);}
@@ -719,20 +773,20 @@
     function editPayment(id){var p=payments.find(function(x){return x.id===id;});if(p)openPaymentModal(p);}
 
     function openPaymentModal(existing){
-      currentPaymentEditId=existing?existing.id:'';
-      var e=existing||{number:'Auto-generated',date:new Date().toISOString().split('T')[0],clientStrId:'',amount:'',mode:'Bank Transfer',reference:'',bankAccount:'',invoiceReference:'',invoicePrimeId:null,allocatedAmount:0,notes:'',status:'received'};
+      currentPaymentEditId=existing?existing.id:'';currentEditPayment=existing||null;
+      var e=existing||{number:'Auto-generated',date:payToday(),clientStrId:'',amount:'',mode:'Bank Transfer',reference:'',bankAccount:'',invoiceReference:'',invoicePrimeId:null,allocatedAmount:0,notes:'',status:'received'};
       var options='<option value="">Select customer</option>'+customers.map(function(c){return '<option value="'+esc(c.clientStrId)+'" '+(c.clientStrId===e.clientStrId?'selected':'')+'>'+esc(customerLabel(c))+'</option>';}).join('');
       var isEdit=!!existing;
       var content=modalHeader(isEdit?'Edit Payment':'Record Payment',isEdit?e.number:'Record a new customer receipt')+
         '<div class="payment-form-shell"><div class="px-5 py-4 modal-scroll"><div class="payment-form-body">'+
         '<div class="payment-form-section"><div class="text-[10px] font-semibold uppercase tracking-wide text-primary mb-2">Payment Details</div><div class="grid grid-cols-2 md:grid-cols-4 gap-3">'+
         fld('Receipt #','<input class="form-input" id="p_number" value="'+esc(e.number)+'" disabled>')+
-        fld('Date *','<input type="date" class="form-input" id="p_date" value="'+esc(e.date)+'">')+
-        fld('Customer *','<select class="form-input" id="p_customer">'+options+'</select>')+
-        fld('Amount (₹) *','<input type="number" class="form-input" id="p_amount" value="'+(e.amount||'')+'" min="0.01" step="0.01" placeholder="0.00">')+'</div></div>'+
+        fld('Date *','<input type="date" class="form-input" id="p_date" data-orig="'+(isEdit?esc(e.date):'')+'" max="'+(isEdit&&e.date>payToday()?esc(e.date):payToday())+'" value="'+esc(e.date)+'" onchange="payCheck(this)"><div class="pay-err hidden text-[9.5px] text-red-500 mt-0.5"></div>')+
+        fld('Customer *','<select class="form-input" id="p_customer" onchange="payCheck(this)">'+options+'</select><div class="pay-err hidden text-[9.5px] text-red-500 mt-0.5"></div>')+
+        fld('Amount (₹) *','<input type="number" class="form-input" id="p_amount" value="'+(e.amount||'')+'" min="0.01" max="100000000" step="0.01" placeholder="0.00" oninput="payCheck(this)"><div class="pay-err hidden text-[9.5px] text-red-500 mt-0.5"></div>')+'</div></div>'+
         '<div class="payment-form-section"><div class="text-[10px] font-semibold uppercase tracking-wide text-primary mb-2">Transaction Details</div><div class="grid grid-cols-2 md:grid-cols-4 gap-3">'+
-        fld('Mode *','<select class="form-input" id="p_mode">'+['Bank Transfer','UPI','Cheque','Cash','Credit Card','Debit Card'].map(function(m){return '<option '+(e.mode===m?'selected':'')+'>'+m+'</option>';}).join('')+'</select>')+
-        fld('Reference','<input class="form-input" id="p_reference" value="'+esc(e.reference||'')+'" placeholder="Transaction / cheque number">')+
+        fld('Mode *','<select class="form-input" id="p_mode" onchange="onPayModeChange()">'+['Bank Transfer','UPI','Cheque','Cash','Credit Card','Debit Card'].map(function(m){return '<option '+(e.mode===m?'selected':'')+'>'+m+'</option>';}).join('')+'</select>')+
+        fld('Reference','<input class="form-input" id="p_reference" maxlength="100" value="'+esc(e.reference||'')+'" placeholder="Transaction / cheque number" oninput="payCheck(this)"><div class="pay-err hidden text-[9.5px] text-red-500 mt-0.5"></div>')+
         fld('Deposited To','<input class="form-input" id="p_bankAccount" value="'+esc(e.bankAccount||'')+'" placeholder="Bank / cash account">')+
         fld('Status','<select class="form-input" id="p_status"><option value="RECEIVED" '+(e.status==='received'?'selected':'')+'>Received</option><option value="PENDING" '+(e.status==='pending'?'selected':'')+'>Pending</option><option value="BOUNCED" '+(e.status==='bounced'?'selected':'')+'>Bounced</option></select>')+'</div></div>'+
         '<div class="payment-form-section"><div class="text-[10px] font-semibold uppercase tracking-wide text-primary mb-2">Invoice Allocation</div><div class="grid grid-cols-2 gap-3">'+
@@ -741,6 +795,7 @@
         '<div class="payment-form-section"><div class="text-[10px] font-semibold uppercase tracking-wide text-primary mb-2">Notes</div>'+fld('Notes','<textarea rows="2" class="form-input" id="p_notes" placeholder="Additional notes">'+esc(e.notes||'')+'</textarea>')+'</div>'+
         '</div></div></div>'+modalFooter(isEdit?'Update Payment':'Save Payment','onclick="savePayment()"');
       openModal(content,{width:'max-w-5xl'});
+      onPayModeChange(true);
       var customerSelect=document.getElementById('p_customer');
       customerSelect.addEventListener('change',function(){loadCustomerInvoices(this.value,null);});
       document.getElementById('p_invoiceSelect').addEventListener('change',function(){applySelectedInvoice(this.value);});
@@ -756,8 +811,9 @@
       if(!customer||!customer.clientPrimeId){select.innerHTML='<option value="">Customer ID unavailable</option>';return;}
       try{
         var result=await apiRequest(INVOICE_API+'/get-all-invoices?customerId='+encodeURIComponent(customer.clientPrimeId)+'&pageNumber=1&pageSize=100');
-        customerInvoices=Array.isArray(result&&result.content)?result.content:[];
-        select.innerHTML='<option value="">Select invoice (optional)</option>'+customerInvoices.map(function(i){var total=Number(i.invoiceTotalAmountInr||i.invoiceTotalAmount||0);var paid=Number(i.invoicePaidAmount||0);var balance=Math.max(total-paid,0);return '<option value="'+i.invoicePrimeId+'">'+esc(i.invoiceStrId)+' — Balance '+esc(money(balance))+'</option>';}).join('');
+        customerInvoices=(Array.isArray(result&&result.content)?result.content:[]).filter(invSelectable);
+        select.innerHTML='<option value="">Select invoice (optional)</option>'+customerInvoices.map(function(i){
+          var balance=invBalance(i);return '<option value="'+i.invoicePrimeId+'">'+esc(i.invoiceStrId)+' — Balance '+esc(money(balance))+'</option>';}).join('');
         select.value=selectedInvoiceId?String(selectedInvoiceId):'';
         applySelectedInvoice(select.value);
       }catch(err){select.innerHTML='<option value="">Unable to load invoices</option>';showToast(err.message||'Unable to load invoices for this customer.','error');}
@@ -767,26 +823,31 @@
       var allocated=document.getElementById('p_allocated');var reference=document.getElementById('p_invoice');var balanceEl=document.getElementById('outstandingTotal');
       if(allocated)allocated.value=invoice?Number(invoice.invoiceTotalAmountInr||invoice.invoiceTotalAmount||0):0;
       if(reference)reference.value=invoice?(invoice.invoiceStrId||''):'';
-      if(balanceEl){var total=invoice?Number(invoice.invoiceTotalAmountInr||invoice.invoiceTotalAmount||0):0;var paid=invoice?Number(invoice.invoicePaidAmount||0):0;balanceEl.textContent=money(Math.max(total-paid,0));}
+      if(balanceEl){balanceEl.textContent=money(invoice?invBalance(invoice):0);}
+      var am=document.getElementById('p_amount');if(am&&am.value!=='')payCheck(am);
     }
-    function calcPaymentAllocation(){var amount=Number((document.getElementById('p_amount')||{}).value||0),allocated=Number((document.getElementById('p_allocated')||{}).value||0),el=document.getElementById('outstandingTotal');if(el){var selected=document.getElementById('p_invoiceSelect');var invoice=customerInvoices.find(function(i){return selected&&String(i.invoicePrimeId)===String(selected.value);});var total=invoice?Number(invoice.invoiceTotalAmountInr||invoice.invoiceTotalAmount||0):allocated;var paid=invoice?Number(invoice.invoicePaidAmount||0):0;el.textContent=money(Math.max(total-paid,0));}} 
-    document.addEventListener('input',function(e){if(e.target.id==='p_amount')calcPaymentAllocation();});
+    function calcPaymentAllocation(){var am=document.getElementById('p_amount');if(am&&am.value!=='')payCheck(am);}    document.addEventListener('input',function(e){if(e.target.id==='p_amount')calcPaymentAllocation();});
 
     async function savePayment(){
-      var existingId=currentPaymentEditId;
-      var clientStrId=document.getElementById('p_customer').value;
-      var amount=Number(document.getElementById('p_amount').value||0);
-      var allocated=Number(document.getElementById('p_allocated').value||0);
-      var invoiceSelect=document.getElementById('p_invoiceSelect');
-      var invoicePrimeId=invoiceSelect&&invoiceSelect.value?Number(invoiceSelect.value):null;
-      if(!clientStrId||!document.getElementById('p_date').value||amount<=0){showToast('Please select customer, date and amount.','error');return;}
-      if(allocated<0){showToast('Invoice amount cannot be negative.','error');return;}
-      var selectedInvoice=customerInvoices.find(function(i){return String(i.invoicePrimeId)===String(invoicePrimeId);});var invoicePaid=selectedInvoice?Number(selectedInvoice.invoicePaidAmount||0):0;if(selectedInvoice&&amount>Math.max(allocated-invoicePaid,0)){showToast('Payment amount cannot be greater than the selected invoice balance.','error');return;}
-      var payload={organizationId:getOrganizationId(),clientStrId:clientStrId,receiptNumber:existingId?document.getElementById('p_number').value.trim():'',paymentDate:document.getElementById('p_date').value,amount:amount,paymentMode:document.getElementById('p_mode').value,referenceNumber:document.getElementById('p_reference').value.trim(),bankAccount:document.getElementById('p_bankAccount').value.trim(),invoiceReference:(customerInvoices.find(function(i){return String(i.invoicePrimeId)===String(invoicePrimeId);})||{}).invoiceStrId||'',invoicePrimeId:invoicePrimeId,allocatedAmount:allocated,status:document.getElementById('p_status').value,notes:document.getElementById('p_notes').value.trim()};
+      if(_paySaving)return;
+      var bad=payValidateAll();
+      if(bad){bad.scrollIntoView({block:'center'});bad.focus();showToast('Please fix the highlighted fields','error');return;}
+      _paySaving=true;
+      var btn=document.getElementById('paySaveBtn');
+      if(btn){btn.disabled=true;btn.classList.add('opacity-60','cursor-not-allowed');}
       try{
+        var existingId=currentPaymentEditId;
+        var clientStrId=document.getElementById('p_customer').value;
+        var amount=Number(document.getElementById('p_amount').value);
+        var allocated=Number(document.getElementById('p_allocated').value||0);
+        var invoiceSelect=document.getElementById('p_invoiceSelect');
+        var invoicePrimeId=invoiceSelect&&invoiceSelect.value?Number(invoiceSelect.value):null;
+        var selectedInvoice=customerInvoices.find(function(i){return String(i.invoicePrimeId)===String(invoicePrimeId);});
+        var payload={organizationId:getOrganizationId(),clientStrId:clientStrId,receiptNumber:existingId?document.getElementById('p_number').value.trim():'',paymentDate:document.getElementById('p_date').value,amount:amount,paymentMode:document.getElementById('p_mode').value,referenceNumber:document.getElementById('p_reference').value.trim(),bankAccount:document.getElementById('p_bankAccount').value.trim(),invoiceReference:(selectedInvoice||{}).invoiceStrId||'',invoicePrimeId:invoicePrimeId,allocatedAmount:allocated,status:document.getElementById('p_status').value,notes:document.getElementById('p_notes').value.trim()};
         await apiRequest(existingId?CUSTOMER_PAYMENT_API+'/'+encodeURIComponent(existingId):CUSTOMER_PAYMENT_API,{method:existingId?'PUT':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
         closeModal();await loadPayments();showToast(existingId?'Payment updated successfully':'Payment recorded successfully','success');
       }catch(error){showToast(error.message||'Unable to save payment.','error');}
+      finally{_paySaving=false;var b=document.getElementById('paySaveBtn');if(b&&b.isConnected){b.disabled=false;b.classList.remove('opacity-60','cursor-not-allowed');}}
     }
 
     function showCustomerHistoryByClient(clientStrId){
@@ -799,9 +860,7 @@
     function showCustomerHistory(id){var p=payments.find(function(x){return x.id===id;});if(p)showCustomerHistoryByClient(p.clientStrId);}
 
     function renderHistoryModal(clientStrId,customer,history){
-      var total=history.reduce(function(s,p){return s+p.amount;},0);
-      var allocated=history.reduce(function(s,p){return s+p.allocatedAmount;},0);
-      var outstanding=history.reduce(function(s,p){return s+calculatedOutstanding(p);},0);
+      var total=recvSum(history),agg=invAgg(history),allocated=agg.total,outstanding=agg.outstanding;
       var modes=Array.from(new Set(history.map(function(p){return p.mode;}).filter(Boolean))).sort();
       var name=customer?(customer.clientName||customer.clientCompanyName||clientStrId):((history[0]||{}).customerName||clientStrId);
       var company=customer&&customer.clientCompanyName&&customer.clientCompanyName!==customer.clientName?customer.clientCompanyName:'';
@@ -814,9 +873,15 @@
       openModal(content,{width:'max-w-2xl',modalClass:'history-modal'});
     }
 
+    function historyCreditHtml(p){
+      if(p.status==='received')return '<div class="history-credit">+ CREDIT · <span>'+money(p.amount)+'</span> <span class="badge badge-green" style="margin-left:6px">Received</span></div>';
+      var bounced=p.status==='bounced';
+      return '<div class="history-credit" style="color:'+(bounced?'#dc2626':'#d97706')+'">'+(bounced?'BOUNCED':'PENDING')+' · <span style="color:#6b7280;text-decoration:'+(bounced?'line-through':'none')+'">'+money(p.amount)+'</span> <span class="badge '+(bounced?'badge-red':'badge-amber')+'" style="margin-left:6px">'+(bounced?'Bounced':'Pending')+'</span></div>';
+    }
     function historyRows(list){
       if(!list.length)return '<div class="text-center py-8 text-sm text-gray-400">No payment history found.</div>';
-      return list.map(function(p){return '<div class="history-item"><div class="history-item-top"><div class="history-credit">+ CREDIT · <span>'+money(p.amount)+'</span></div><div class="history-date">'+esc(formatHistoryDateTime(p))+'</div></div><div class="history-item-bottom"><div><b>Mode:</b> '+esc(p.mode||'—')+'</div><div><b>Note:</b> <span class="history-note">'+esc(p.notes||'no note')+'</span></div></div><div class="flex justify-end gap-1 mt-2"><button onclick="viewReceipt(\''+esc(p.id)+'\')" class="btn-icon-action" title="View">'+iconEye()+'</button><button onclick="printReceipt(\''+esc(p.id)+'\')" class="btn-icon-action primary" title="Print">'+iconPrint()+'</button>'+(canDo('EDIT')?'<button onclick="editPayment(\''+esc(p.id)+'\')" class="btn-icon-action" title="Edit">'+iconEdit()+'</button>':'')+(canDo('DELETE')?'<button onclick="delPayment(\''+esc(p.id)+'\')" class="btn-icon-action danger" title="Delete">'+iconTrash()+'</button>':'')+'</div></div>';}).join('');
+      return list.map(function(p){
+        return '<div class="history-item"><div class="history-item-top">'+historyCreditHtml(p)+'<div class="history-date">'+esc(formatHistoryDateTime(p))+'</div></div><div class="history-item-bottom"><div><b>Mode:</b> '+esc(p.mode||'—')+'</div><div><b>Note:</b> <span class="history-note">'+esc(p.notes||'no note')+'</span></div></div><div class="flex justify-end gap-1 mt-2"><button onclick="viewReceipt(\''+esc(p.id)+'\')" class="btn-icon-action" title="View">'+iconEye()+'</button><button onclick="printReceipt(\''+esc(p.id)+'\')" class="btn-icon-action primary" title="Print">'+iconPrint()+'</button>'+(canDo('EDIT')?'<button onclick="editPayment(\''+esc(p.id)+'\')" class="btn-icon-action" title="Edit">'+iconEdit()+'</button>':'')+(canDo('DELETE')?'<button onclick="delPayment(\''+esc(p.id)+'\')" class="btn-icon-action danger" title="Delete">'+iconTrash()+'</button>':'')+'</div></div>';}).join('');
     }
 
     function filterHistoryList(){
@@ -824,9 +889,7 @@
       var to=(document.getElementById('historyTo')||{}).value||'';
       var mode=(document.getElementById('historyMode')||{}).value||'all';
       var list=payments.filter(function(p){return p.clientStrId===currentHistoryCustomer&&(!from||p.date>=from)&&(!to||p.date<=to)&&(mode==='all'||p.mode===mode);}).sort(function(a,b){return String(b.date).localeCompare(String(a.date));});
-      var total=list.reduce(function(s,p){return s+p.amount;},0);
-      var allocated=list.reduce(function(s,p){return s+p.allocatedAmount;},0);
-      var outstanding=list.reduce(function(s,p){return s+calculatedOutstanding(p);},0);
+      var total=recvSum(list),agg=invAgg(list),allocated=agg.total,outstanding=agg.outstanding;
       document.getElementById('historyList').innerHTML=historyRows(list);
       document.getElementById('historyTotal').textContent=money(total);
       document.getElementById('historyAllocated').textContent=money(allocated);
@@ -841,8 +904,8 @@
     function downloadHistoryStatement(){
       var from=(document.getElementById('historyFrom')||{}).value||'';var to=(document.getElementById('historyTo')||{}).value||'';var mode=(document.getElementById('historyMode')||{}).value||'all';
       var list=payments.filter(function(p){return p.clientStrId===currentHistoryCustomer&&(!from||p.date>=from)&&(!to||p.date<=to)&&(mode==='all'||p.mode===mode);}).sort(function(a,b){return String(b.date).localeCompare(String(a.date));});
-      var lines=[['Receipt Number','Date','Amount','Payment Mode','Reference','Outstanding','Note']];
-      list.forEach(function(p){lines.push([p.number,p.date,p.amount.toFixed(2),p.mode,p.reference,calculatedOutstanding(p).toFixed(2),p.notes]);});
+      var lines=[['Receipt Number','Date','Amount','Status','Payment Mode','Reference','Invoice Balance','Note']];
+      list.forEach(function(p){lines.push([p.number,p.date,p.amount.toFixed(2),p.status,p.mode,p.reference,calculatedOutstanding(p).toFixed(2),p.notes]);});
       var csv=lines.map(function(row){return row.map(function(v){return '"'+String(v==null?'':v).replace(/"/g,'""')+'"';}).join(',');}).join('\n');
       var blob=new Blob([csv],{type:'text/csv;charset=utf-8;'});var url=URL.createObjectURL(blob);var a=document.createElement('a');a.href=url;a.download='payment-history-'+currentHistoryCustomer+'.csv';document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
     }

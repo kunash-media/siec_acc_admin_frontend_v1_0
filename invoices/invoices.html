@@ -475,6 +475,15 @@
               <p class="page-subtitle mt-0.5">Tax invoices, proforma and recurring invoices. Track payments and outstanding.</p>
             </div>
             <div class="flex gap-2 flex-wrap items-center">
+              <div class="relative">
+                <span class="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400"><i class="fa-solid fa-magnifying-glass text-[10px]"></i></span>
+                <input type="text" id="searchInput" oninput="onInvSearchInput()" autocomplete="off" placeholder="Search number or customer… (min 3 letters)"
+                  class="w-56 sm:w-72 border border-gray-200 bg-white rounded-lg pl-7 pr-3 py-2 text-[11px] outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition placeholder:text-gray-400">
+              </div>
+              <button onclick="resetInv()" title="Reset search & filters" class="filter-btn inline-flex items-center gap-1.5 bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 font-semibold rounded-lg transition">
+                <i class="fa-solid fa-rotate-left text-[10px]"></i> Reset
+              </button>
+
 
               <!-- Currency Selector -->
               <select id="currencySelector" onchange="onGlobalCurrencyChange()" class="form-input !w-auto text-[11px] font-semibold" title="Choose currency for new invoices">
@@ -882,6 +891,22 @@ function proformaActionButtons(inv) {
   return h;
 }
 
+var INV_SEARCH_MIN = 3, invLastSearch = '';   // set to 2 to start earlier
+function onInvSearchInput() {
+  var si = document.getElementById('searchInput'), v = si ? si.value.trim() : '', eff = v.length >= INV_SEARCH_MIN ? v : '';
+  clearTimeout(searchTimer);
+  if (eff === invLastSearch) return;
+  searchTimer = setTimeout(function () { invLastSearch = eff; currentPage = 1; renderInvoices(); }, 350);
+}
+function resetInv() {
+  buildStatusFilterOptions();
+  document.getElementById('filterCustomer').value = 'all';
+  var si = document.getElementById('searchInput'); if (si) si.value = '';
+  invLastSearch = ''; clearTimeout(searchTimer);
+  document.querySelectorAll('[data-dd-menu]').forEach(function (m) { m.classList.add('hidden'); });
+  currentPage = 1; renderInvoices();
+}
+
 function changePageSize(v) { pageSize = parseInt(v, 10) || 25; currentPage = 1; renderInvoices(); }
 function goToPage(p) { currentPage = p; renderInvoices(); }
 var searchTimer;
@@ -889,7 +914,8 @@ function filterInvoices() { currentPage = 1; clearTimeout(searchTimer); searchTi
 function clearFilters(silent) {
   buildStatusFilterOptions();
   document.getElementById('filterCustomer').value = 'all';
-  var si = document.getElementById('searchInput'); if (si) si.value = '';
+   var si = document.getElementById('searchInput'); if (si) si.value = '';
+  invLastSearch = ''; clearTimeout(searchTimer);
   if (!silent) { currentPage = 1; renderInvoices(); toggleFilterDD(); }
 }
 
@@ -901,7 +927,10 @@ async function renderInvoices() {
   var p = new URLSearchParams();
   if (status && status !== 'all') p.set('status', status);
   if (cid && cid !== 'all') p.set('customerId', cid);
-  if (q) p.set('search', q);
+  
+  if (q.length >= INV_SEARCH_MIN) p.set('search', q);
+  var fb = document.getElementById('filterBadge'), fn = (status !== 'all' ? 1 : 0) + (cid !== 'all' ? 1 : 0);
+  if (fb) { fb.textContent = fn; fb.classList.toggle('hidden', !fn); }
   p.set('pageNumber', currentPage); p.set('pageSize', pageSize);
   var path = (isPro ? '/api/v1/proformas/get-all-proforma?' : '/api/v1/invoices/get-all-invoices?') + p.toString();
   var pageResult;
@@ -1165,7 +1194,9 @@ function pickProduct(btn) {
       var tr = btn.closest('tr');
       tr.dataset.pid = o.pid || ''; tr.dataset.vid = o.vid || ''; tr.dataset.name = o.name; tr.dataset.unit = o.unit || '';
       btn.textContent = o.name;
-      tr.querySelector('.item-rate').value = o.price != null ? o.price : 0;
+      var rEl = tr.querySelector('.item-rate');
+      rEl.value = (o.price != null && Number(o.price) > 0) ? o.price : '';
+      ivCheck(rEl);
       tr.querySelector('.item-hsn').value = o.hsn;
       tr.querySelector('.item-gst').value = o.gst != null ? o.gst : '';
       var tax = document.getElementById('f_tax');
@@ -1186,24 +1217,108 @@ function pickProject(btn) {
   });
 }
 
+// ---------- Field validation: inline errors under each field ----------
+function ivPad(n) { return (n < 10 ? '0' : '') + n; }
+function ivToday() { var d = new Date(); return d.getFullYear() + '-' + ivPad(d.getMonth() + 1) + '-' + ivPad(d.getDate()); }
+function ivAddDays(n) { var d = new Date(); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + ivPad(d.getMonth() + 1) + '-' + ivPad(d.getDate()); }
+function ivMin(orig) { var t = ivToday(); return (orig && orig < t) ? orig : t; }
+var IV_ERR = '<div class="iv-err hidden text-[9.5px] text-red-500 mt-0.5"></div>';
+function ivNum(raw) { return raw === '' ? NaN : Number(raw); }
+
+var IV_RULES = {
+  date: function (raw, el) {
+    if (!raw) return 'Date is required';
+    if (raw !== el.dataset.orig && raw < ivToday()) return 'Date cannot be earlier than today';
+    return '';
+  },
+  due: function (raw, el) {
+    if (!raw) return 'This date is required';
+    if (raw !== el.dataset.orig && raw < ivToday()) return 'Date cannot be earlier than today';
+    var d = document.getElementById('f_date');
+    if (d && d.value && raw < d.value) return 'Cannot be before the document date';
+    return '';
+  },
+  exchange: function (raw) {
+    var v = ivNum(raw); if (raw === '' || !isFinite(v)) return 'Exchange rate is required';
+    return v > 0 ? '' : 'Exchange rate must be greater than 0';
+  },
+  place: function (raw) { return (raw === '' || /^[A-Za-z]+( [A-Za-z]+)*$/.test(raw)) ? '' : 'Only letters and spaces are allowed'; },
+  qty: function (raw) {
+    var v = ivNum(raw); if (raw === '' || !isFinite(v)) return 'Quantity is required';
+    if (v <= 0) return 'Quantity must be greater than 0';
+    return /^\d+(\.\d{1,2})?$/.test(raw) ? '' : 'Up to 2 decimals allowed';
+  },
+  rate: function (raw) {
+    var v = ivNum(raw); if (raw === '' || !isFinite(v)) return 'Rate is required';
+    if (v <= 0) return 'Rate must be greater than 0';
+    return /^\d+(\.\d{1,2})?$/.test(raw) ? '' : 'Up to 2 decimals allowed';
+  },
+  discount: function (raw) {
+    if (raw === '') return '';
+    var v = ivNum(raw); return (isFinite(v) && v >= 0 && v <= 100) ? '' : 'Discount must be between 0 and 100';
+  },
+  charge: function (raw) {
+    if (raw === '') return '';
+    var v = ivNum(raw); return (isFinite(v) && v >= 0) ? '' : 'Cannot be negative';
+  },
+  paid: function (raw) {
+    var v = ivNum(raw), total = calcInvoiceTotal();
+    if (raw === '' || !isFinite(v) || v <= 0) return 'Amount paid must be greater than 0';
+    return v < total ? '' : 'Must be less than the total (' + fm(total, document.getElementById('f_currency').value) + ')';
+  }
+};
+function ivSetErr(el, msg) {
+  el.style.borderColor = msg ? '#ef4444' : '';
+  var box = el.parentNode ? el.parentNode.querySelector('.iv-err') : null;
+  if (box) { box.textContent = msg || ''; box.classList.toggle('hidden', !msg); }
+}
+function ivCheck(el) {
+  var rule = IV_RULES[el.dataset.iv]; if (!rule) return true;
+  var raw = String(el.value).trim(), msg = rule(raw, el);
+  if (!msg && el.validity && el.validity.badInput) msg = 'Enter a valid number';
+  ivSetErr(el, msg); return !msg;
+}
+function onIvInput(el) { ivCheck(el); calcInvoiceTotal(); var p = document.getElementById('f_paid'); if (p && p.offsetParent) ivCheck(p); }
+function onIvDateChange() {
+  var d = document.getElementById('f_date'), v = document.getElementById('f_dueDate');
+  ivCheck(d); if (v) { v.min = (d.value && d.value > ivMin(v.dataset.orig)) ? d.value : ivMin(v.dataset.orig); ivCheck(v); }
+}
+function onStatusChange() {
+  var w = document.getElementById('paidWrap'), s = document.getElementById('f_status').value;
+  if (!w) return;
+  w.style.display = s === 'PARTIAL' ? '' : 'none';
+  var p = document.getElementById('f_paid'); if (p) { if (s === 'PARTIAL') ivCheck(p); else ivSetErr(p, ''); }
+}
+function validateInvoiceForm() {
+  var first = null;
+  document.querySelectorAll('#modalRoot [data-iv]').forEach(function (el) {
+    if (el.id === 'f_paid' && !(el.offsetParent)) return;
+    if (!ivCheck(el) && !first) first = el;
+  });
+  return first;
+}
+
 // ============================================================= ADD / EDIT MODAL
 function openAddInvoice() { openInvoiceModal(null, 'invoice'); }
+
+
 function openAddProforma() { openInvoiceModal(null, 'proforma'); }
 function editInvoice(id) { var inv = invoices.find(function (x) { return String(x.id) === String(id); }); if (inv) openInvoiceModal(inv, 'invoice'); }
 function editProforma(id) { var inv = invoices.find(function (x) { return String(x.id) === String(id); }); if (inv) openInvoiceModal(inv, 'proforma'); }
 
 var EMPTY_ROW = '<tr><td colspan="6" class="text-center py-3 text-gray-400 text-xs">No items added. Click "Add Item" to add products/services.</td></tr>';
+
 function lineRowHtml(it) {
   it = it || {};
   return '<tr class="border-b border-gray-100 line-item-row" data-pid="' + (it.itemId || '') + '" data-vid="' + (it.variantId || '') + '" data-name="' + escH(it.name || '') + '" data-unit="' + escH(it.unit || '') + '">' +
     '<td class="px-2 py-1" style="min-width:230px"><button type="button" class="form-input text-left item-pick" onclick="pickProduct(this)">' + (it.name ? escH(it.name) : 'Select item…') + '</button>' +
     '<input class="form-input item-note mt-1" placeholder="Line note (optional)" value="' + escH(it.note || '') + '"></td>' +
     '<td class="px-2 py-1"><input class="form-input text-[10px] item-hsn" style="width:80px" value="' + escH(it.hsn || '') + '"></td>' +
-    '<td class="px-2 py-1"><input type="number" class="form-input text-[10px] item-qty" style="width:64px" value="' + (it.qty != null ? it.qty : 1) + '" onchange="calcInvoiceTotal()"></td>' +
-    '<td class="px-2 py-1"><input type="number" class="form-input text-[10px] item-rate" style="width:96px" value="' + (it.rate != null ? it.rate : 0) + '" onchange="calcInvoiceTotal()"></td>' +
-    '<td class="px-2 py-1"><input type="number" class="form-input text-[10px] item-gst" style="width:56px" value="' + (it.gst != null ? it.gst : '') + '"></td>' +
+    '<td class="px-2 py-1"><input type="number" min="0.01" step="any" data-iv="qty" class="form-input text-[10px] item-qty" style="width:72px" value="' + (it.qty != null ? it.qty : 1) + '" oninput="onIvInput(this)">' + IV_ERR + '</td>' +    
+    '<td class="px-2 py-1"><input type="number" min="0.01" step="0.01" data-iv="rate" class="form-input text-[10px] item-rate" style="width:100px" value="' + (it.rate != null ? it.rate : '') + '" oninput="onIvInput(this)">' + IV_ERR + '</td>' +    '<td class="px-2 py-1"><input type="number" class="form-input text-[10px] item-gst" style="width:56px" value="' + (it.gst != null ? it.gst : '') + '"></td>' +
     '<td class="px-2 py-1 text-center"><button onclick="removeLineItem(this)" class="text-red-500 hover:text-red-700 transition">' + iconX() + '</button></td></tr>';
 }
+
 function addLineItem() {
   var tb = document.getElementById('lineItemsBody'); if (!tb) return;
   if (tb.querySelector('td[colspan]')) tb.innerHTML = '';
@@ -1219,9 +1334,9 @@ function selCustomer() { var v = document.getElementById('f_customer').value; re
 
 function openInvoiceModal(existing, type) {
   var isPro = type === 'proforma', dc = globalCurrency || 'INR';
-  var plus15 = new Date(new Date().setDate(new Date().getDate() + 15)).toISOString().split('T')[0];
+  var plus15 = ivAddDays(15);
   var e = existing || {
-    invoiceType: type, number: 'Auto-generated on save', date: new Date().toISOString().split('T')[0], dueDate: plus15, validUntil: plus15,
+    invoiceType: type, number: 'Auto-generated on save', date: ivToday(), dueDate: plus15, validUntil: plus15,
     customerId: customers[0] ? customers[0].id : null, currency: dc, exchangeRate: getCurrencyRate(dc), items: [],
     discount: 0, tax: 18, shipping: 0, otherCharges: 0, status: isPro ? 'OPEN' : 'UNPAID', total: 0, terms: ''
   };
@@ -1237,16 +1352,12 @@ function openInvoiceModal(existing, type) {
         <button type="button" onclick="closeModal();openChooseTemplate();" class="text-primary font-semibold hover:underline">Change</button></div>` : ''}
       <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
         ${fld(isPro ? 'Proforma #' : 'Invoice #', '<input type="text" class="form-input" id="f_number" value="' + escH(e.number) + '" disabled>')}
-        ${fld('Date *', '<input type="date" class="form-input" id="f_date" value="' + e.date + '">')}
-        ${fld('Customer *', '<select id="f_customer" class="form-input" onchange="updateCustomerDetails()">' + customers.map(function (c) { return '<option ' + (String(c.id) === String(e.customerId) ? 'selected' : '') + ' value="' + c.id + '">' + escH(c.name) + ' (' + escH(c.country) + ')</option>'; }).join('') + '</select>')}
-        ${fld(isPro ? 'Valid Until *' : 'Due Date *', '<input type="date" class="form-input" id="f_dueDate" value="' + (isPro ? (e.validUntil || e.dueDate) : e.dueDate) + '">')}
-      </div>
+        ${fld('Date *', '<input type="date" class="form-input" id="f_date" data-iv="date" data-orig="' + (isEdit ? e.date : '') + '" min="' + ivMin(isEdit ? e.date : '') + '" value="' + e.date + '" onchange="onIvDateChange()">' + IV_ERR)}        ${fld('Customer *', '<select id="f_customer" class="form-input" onchange="updateCustomerDetails()">' + customers.map(function (c) { return '<option ' + (String(c.id) === String(e.customerId) ? 'selected' : '') + ' value="' + c.id + '">' + escH(c.name) + ' (' + escH(c.country) + ')</option>'; }).join('') + '</select>')}
+        ${fld(isPro ? 'Valid Until *' : 'Due Date *', '<input type="date" class="form-input" id="f_dueDate" data-iv="due" data-orig="' + (isEdit ? (isPro ? (e.validUntil || e.dueDate) : e.dueDate) : '') + '" min="' + ivMin(isEdit ? (isPro ? (e.validUntil || e.dueDate) : e.dueDate) : '') + '" value="' + (isPro ? (e.validUntil || e.dueDate) : e.dueDate) + '" onchange="ivCheck(this)">' + IV_ERR)}      </div>
       <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mt-2">
         ${fld('Currency', '<select id="f_currency" class="form-input" onchange="updateCurrency()">' + Object.keys(currencyMeta).map(function (c) { return '<option ' + (c === e.currency ? 'selected' : '') + ' value="' + c + '">' + currencyMeta[c].label + ' — ' + c + ' (' + currencyMeta[c].symbol + ')</option>'; }).join('') + '</select>', "Auto-set from customer's country; override if needed")}
-        ${fld('Exchange Rate', '<input type="number" class="form-input" id="f_exchangeRate" value="' + e.exchangeRate + '" step="0.01" onchange="calcInvoiceTotal()">')}
-        ${fld('INR Equivalent', '<input type="text" class="form-input" id="f_inrEquivalent" value="' + (e.totalINR ? money(e.totalINR, 'INR') : '₹0') + '" disabled style="background:#f3f4f6;">')}
-        ${fld('Place of Supply', '<input type="text" class="form-input" id="f_placeSupply" value="' + escH(e.placeOfSupply || (firstCust ? (firstCust.state || firstCust.country || '') : '')) + '">')}
-      </div>
+        ${fld('Exchange Rate', '<input type="number" min="0.0001" step="any" class="form-input" id="f_exchangeRate" data-iv="exchange" value="' + e.exchangeRate + '" oninput="onIvInput(this)">' + IV_ERR)}        ${fld('INR Equivalent', '<input type="text" class="form-input" id="f_inrEquivalent" value="' + (e.totalINR ? money(e.totalINR, 'INR') : '₹0') + '" disabled style="background:#f3f4f6;">')}
+        ${fld('Place of Supply', '<input type="text" maxlength="60" class="form-input" id="f_placeSupply" data-iv="place" value="' + escH(e.placeOfSupply || (firstCust ? (firstCust.state || firstCust.country || '') : '')) + '" oninput="ivCheck(this)">' + IV_ERR)}      </div>
       <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mt-2">
         ${fld('Project Code', '<button type="button" id="f_projectBtn" class="form-input text-left" data-code="' + escH(e.projectCode || '') + '" onclick="pickProject(this)">' + (e.projectCode ? escH(e.projectCode) : 'Select project…') + '</button>')}
         ${fld('Reference No', '<input class="form-input" id="f_refNo" value="' + escH(e.refNo || '') + '">')}
@@ -1266,14 +1377,13 @@ function openInvoiceModal(existing, type) {
         </div>
       </div>
       <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mt-3">
-        ${fld('Discount (%)', '<input type="number" class="form-input" id="f_discount" value="' + (e.discount || 0) + '" placeholder="0" onchange="calcInvoiceTotal()">')}
-        ${fld('Tax Rate (%)', '<select class="form-input" id="f_tax" onchange="calcInvoiceTotal()">' + [0, 5, 12, 18, 28].map(function (n) { return '<option ' + (e.tax == n ? 'selected' : '') + '>' + n + '</option>'; }).join('') + '</select>')}
-        ${fld('Shipping', '<input type="number" class="form-input" id="f_shipping" value="' + (e.shipping || 0) + '" placeholder="0" onchange="calcInvoiceTotal()">')}
-        ${fld('Other Charges', '<input type="number" class="form-input" id="f_otherCharges" value="' + (e.otherCharges || 0) + '" placeholder="0" onchange="calcInvoiceTotal()">')}
+        ${fld('Discount (%)', '<input type="number" min="0" max="100" step="any" data-iv="discount" class="form-input" id="f_discount" value="' + (e.discount || 0) + '" placeholder="0" oninput="onIvInput(this)">' + IV_ERR)}        ${fld('Tax Rate (%)', '<select class="form-input" id="f_tax" onchange="calcInvoiceTotal()">' + [0, 5, 12, 18, 28].map(function (n) { return '<option ' + (e.tax == n ? 'selected' : '') + '>' + n + '</option>'; }).join('') + '</select>')}
+         ${fld('Shipping', '<input type="number" min="0" step="any" data-iv="charge" class="form-input" id="f_shipping" value="' + (e.shipping || 0) + '" placeholder="0" oninput="onIvInput(this)">' + IV_ERR)}
+        ${fld('Other Charges', '<input type="number" min="0" step="any" data-iv="charge" class="form-input" id="f_otherCharges" value="' + (e.otherCharges || 0) + '" placeholder="0" oninput="onIvInput(this)">' + IV_ERR)}
       </div>
       <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
-        ${fld('Status', '<select class="form-input" id="f_status">' + statusOptions[type].map(function (s) { return '<option ' + (e.status === s.v ? 'selected' : '') + ' value="' + s.v + '">' + s.l + '</option>'; }).join('') + '</select>')}
-        ${fld('Total Amount', '<input type="text" class="form-input" id="f_total" value="' + (e.total ? formatCurrency(e.total, e.currency) : '0') + '" disabled style="font-weight:bold;color:#6da84c;">')}
+        ${fld('Status', '<select class="form-input" id="f_status" onchange="onStatusChange()">' + statusOptions[type].map(function (s) { return '<option ' + (e.status === s.v ? 'selected' : '') + ' value="' + s.v + '">' + s.l + '</option>'; }).join('') + '</select>')}
+        <div id="paidWrap" style="display:${(!isPro && e.status === 'PARTIAL') ? '' : 'none'}">${fld('Amount Paid', '<input type="number" min="0.01" step="0.01" data-iv="paid" class="form-input" id="f_paid" value="' + (e.paid > 0 ? e.paid : '') + '" oninput="ivCheck(this)">' + IV_ERR, 'Editable for Partial Paid. Balance = Total − Amount Paid')}</div>        ${fld('Total Amount', '<input type="text" class="form-input" id="f_total" value="' + (e.total ? formatCurrency(e.total, e.currency) : '0') + '" disabled style="font-weight:bold;color:#6da84c;">')}
       </div>
       ${fld('Terms & Conditions / Payment Terms', '<textarea rows="2" class="form-input" id="f_terms" placeholder="e.g. 50% upon first submission">' + escH(e.terms || '') + '</textarea>')}
     </div>
@@ -1289,17 +1399,19 @@ function updateCustomerDetails() {
   document.getElementById('f_currency').value = currencyForCountry(c.country);
   updateCurrency();
 }
+
 function updateCurrency() {
   document.getElementById('f_exchangeRate').value = getCurrencyRate(document.getElementById('f_currency').value);
+  ivCheck(document.getElementById('f_exchangeRate'));
   calcInvoiceTotal();
 }
+
 function calcInvoiceTotal() {
   var sub = 0;
   document.querySelectorAll('#lineItemsBody .line-item-row').forEach(function (r) {
-    sub += (parseFloat(r.querySelector('.item-qty').value) || 0) * (parseFloat(r.querySelector('.item-rate').value) || 0);
-  });
-  var g = function (i) { return parseFloat(document.getElementById(i).value) || 0; };
-  var after = sub - sub * (g('f_discount') / 100);
+    sub += Math.max(0, parseFloat(r.querySelector('.item-qty').value) || 0) * Math.max(0, parseFloat(r.querySelector('.item-rate').value) || 0);  });
+  var g = function (i) { return Math.max(0, parseFloat(document.getElementById(i).value) || 0); };
+  var after = sub - sub * (Math.min(100, g('f_discount')) / 100);
   var total = after + after * (g('f_tax') / 100) + g('f_shipping') + g('f_otherCharges');
   var cur = document.getElementById('f_currency').value;
   document.getElementById('f_total').value = formatCurrency(total, cur);
@@ -1313,7 +1425,15 @@ async function uploadPdf(isPro, id, row, tpl) {
   f.append('file', blob, 'document.pdf');
   await apiFetch((isPro ? '/api/v1/proformas/' : '/api/v1/invoices/') + id + '/upload-pdf', { method: 'POST', body: f });
 }
+
 async function saveInvoice(existingId, type) {
+  var badEl = validateInvoiceForm();
+  var unnamed = Array.prototype.some.call(document.querySelectorAll('#lineItemsBody .line-item-row'), function (r) { return !r.dataset.name; });
+  if (badEl || unnamed) {
+    if (badEl) { badEl.scrollIntoView({ block: 'center' }); badEl.focus(); }
+    showToast(unnamed && !badEl ? 'Select an item for every line' : 'Please fix the highlighted fields', 'error');
+    return;
+  }
   var isPro = type === 'proforma', P = isPro ? 'proforma' : 'invoice', g = function (i) { return document.getElementById(i).value; };
   var date = g('f_date'), due = g('f_dueDate'), cust = selCustomer(), cur = g('f_currency'), rate = parseFloat(g('f_exchangeRate')) || 1;
   var disc = parseFloat(g('f_discount')) || 0, tax = parseFloat(g('f_tax')) || 0, ship = parseFloat(g('f_shipping')) || 0, oth = parseFloat(g('f_otherCharges')) || 0;
@@ -1338,6 +1458,7 @@ async function saveInvoice(existingId, type) {
     DiscountPercent: disc, TaxPercent: tax, ShippingCharges: ship, OtherCharges: oth, Status: g('f_status'), PlaceOfSupply: pos, Terms: terms,
     ReferenceNumber: ref, ProjectCode: proj };
   f[isPro ? 'ValidUntil' : 'DueDate'] = due;
+  if (!isPro && g('f_status') === 'PARTIAL') f.PaidAmount = parseFloat(g('f_paid'));
   var dto = {}; Object.keys(f).forEach(function (k) { dto[P + k] = f[k]; });
   dto[P + 'Items'] = its.map(function (i) {
     var o = {}; o[P + 'ItemProductId'] = i.itemId; o[P + 'ItemVariantId'] = i.variantId; o[P + 'ItemName'] = i.name; o[P + 'ItemHsnCode'] = i.hsn;
@@ -1454,6 +1575,7 @@ function downloadInvoice(id) {
 
 // ============================================================= CHOOSE TEMPLATE
 function openChooseTemplate() { renderChooseTemplate(savedTemplateId || DEFAULT_TEMPLATE); }
+
 function renderChooseTemplate(selectedId) {
   var cards = invoiceTemplates.map(function (t) {
     return `<div class="template-card ${t.id === selectedId ? 'selected' : ''}" onclick="renderChooseTemplate('${t.id}')">
@@ -1491,16 +1613,16 @@ function saveTemplateChoice(id) {
 }
 
 // ============================================================= SEARCH (topbar) + INIT
-(function addSearchToTopbar() {
-  var header = document.querySelector('.app-main header');
-  if (!header) return;
-  var searchHtml = `<div class="hidden sm:flex flex-1 max-w-[420px] relative ml-4">
-    <span class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">${iconSearch()}</span>
-    <input type="text" id="searchInput" placeholder="Search invoices by number, customer…" onkeyup="filterInvoices()"
-      class="w-full border border-gray-200 bg-gray-50 focus:bg-white rounded-lg pl-9 pr-3 py-1.5 text-xs outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition placeholder:text-gray-400"></div>`;
-  var html = header.innerHTML, i = html.indexOf('lg:hidden');
-  if (i !== -1) { var end = html.indexOf('</div>', i) + 6; header.innerHTML = html.substring(0, end) + searchHtml + html.substring(end); }
-})();
+// (function addSearchToTopbar() {
+//   var header = document.querySelector('.app-main header');
+//   if (!header) return;
+//   var searchHtml = `<div class="hidden sm:flex flex-1 max-w-[420px] relative ml-4">
+//     <span class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">${iconSearch()}</span>
+//     <input type="text" id="searchInput" placeholder="Search invoices by number, customer…" onkeyup="filterInvoices()"
+//       class="w-full border border-gray-200 bg-gray-50 focus:bg-white rounded-lg pl-9 pr-3 py-1.5 text-xs outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition placeholder:text-gray-400"></div>`;
+//   var html = header.innerHTML, i = html.indexOf('lg:hidden');
+//   if (i !== -1) { var end = html.indexOf('</div>', i) + 6; header.innerHTML = html.substring(0, end) + searchHtml + html.substring(end); }
+// })();
 
 document.addEventListener('siec:perms', function () { renderInvoices(); });
 (async function init() {
@@ -1509,6 +1631,5 @@ document.addEventListener('siec:perms', function () { renderInvoices(); });
   renderInvoices();
 })();
 </script>
-
 </body>
 </html>

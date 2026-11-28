@@ -238,7 +238,7 @@
   .organization-page-head { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:16px 20px; border-bottom:1px solid #e1e7ee; }
   .organization-table-wrap { overflow:auto; }
   .organization-table { width:100%; border-collapse:collapse; }
-  .organization-table th { padding:12px; font-size:11px; text-align:left; text-transform:uppercase; letter-spacing:.04em; color:#6b7280; background:#f9fafb; border-bottom:1px solid #e1e7ee; white-space:nowrap; }
+  .organization-table th { padding:12px; font-size:11px; text-align:left; letter-spacing:.04em; color:#6b7280; white-space:nowrap; }
   .organization-table td { padding:12px; font-size:12px; color:#374151; border-bottom:1px solid #e1e7ee; vertical-align:middle; }
   .organization-actions { display:flex; align-items:center; gap:10px; }
   .organization-action { width:34px; height:34px; border:1px solid #e1e7ee; border-radius:8px; display:inline-flex; align-items:center; justify-content:center; color:#64748b; background:#fff; cursor:pointer; transition:all .2s ease; }
@@ -388,7 +388,7 @@
             </div>
             <div class="organization-table-wrap">
               <table class="organization-table">
-                <thead>
+                <thead class="bg-gray-300 border border-[#6da84c]">
                   <tr>
                     <th>Organization</th>
                     <th>Business Type</th>
@@ -404,9 +404,8 @@
             </div>
           </div>
 
-<div id="organizationFormPage" class="hidden bg-white border border-[#6da84c] rounded-xl shadow-sm overflow-hidden">
+        <div id="organizationFormPage" class="hidden bg-white border border-[#6da84c] rounded-xl shadow-sm overflow-hidden">
 
-            
             <div class="flex overflow-x-auto border-b border-[#e1e7ee] px-4 pt-2 gap-1" id="pageTabs">
               <button class="page-tab-btn active" data-tab="tab-general">
                 <i class="fa-solid fa-user-tie mr-1.5"></i>

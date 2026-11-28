@@ -419,7 +419,7 @@
               <button class="page-tab-btn" data-tab="tab-units">
                 <i class="fa-solid fa-layer-group mr-1.5"></i>
                 Units
-                <span class="ml-1.5 text-[10px] bg-primary text-white px-1.5 py-0.5 rounded-full" id="unitsCountBadge">3</span>
+                <span class="ml-1.5 text-[10px] bg-primary text-white px-1.5 py-0.5 rounded-full" id="unitsCountBadge">0</span>
               </button>
               <button class="page-tab-btn" data-tab="tab-documents">
                 <i class="fa-solid fa-folder-open mr-1.5"></i>
@@ -438,9 +438,7 @@
                   <div class="md:col-span-1">
                     <label class="form-label">Company Logo</label>
                     <div class="logo-upload-area" onclick="document.getElementById('logoInput').click()">
-                      <div class="w-28 h-28 mx-auto rounded-lg bg-gray-100 flex items-center justify-center text-4xl font-bold text-primary/40" id="logoPreview">
-                        KM
-                      </div>
+                        <div class="w-28 h-28 mx-auto rounded-lg bg-gray-100 flex items-center justify-center text-4xl text-gray-300" id="logoPreview"><i class="fa-regular fa-image"></i></div>
                       <input type="file" id="logoInput" accept="image/*" class="hidden" onchange="previewLogo(event)">
                       <p class="text-[11px] text-gray-400 mt-2">PNG, JPG or SVG • Max 2MB</p>
                       <button type="button" class="mt-2 text-[12px] font-semibold text-primary hover:underline">Choose File</button>
@@ -452,21 +450,22 @@
                     <div class="grid sm:grid-cols-2 gap-4">
                       <div>
                         <label class="form-label">Legal Company Name <span class="required">*</span></label>
-                        <input type="text" class="form-input" id="compLegalName" value="Kunash Media Pvt. Ltd." placeholder="Enter legal name">
+                        <input type="text" class="form-input" id="compLegalName" placeholder="Enter legal name">
                         <div id="err_compLegalName" class="hidden text-[10.5px] text-red-500 mt-1">This field is required</div>
                       </div>
                       <div>
                         <label class="form-label">Display Name <span class="required">*</span></label>
-                        <input type="text" class="form-input" id="compDisplayName" value="Kunash Media" placeholder="Display name">
+                        <input type="text" class="form-input" id="compDisplayName" placeholder="Display name">
                       </div>
                     </div>
                     <div class="grid sm:grid-cols-2 gap-4">
                       <div>
                         <label class="form-label">Company Type</label>
                         <select class="form-input" id="compType">
+                          <option value="">Select company type</option>
                           <option>Proprietorship</option>
                           <option>Partnership</option>
-                          <option selected>Pvt Ltd</option>
+                          <option>Pvt Ltd</option>
                           <option>LLP</option>
                           <option>Public Ltd</option>
                           <option>NGO / Trust</option>
@@ -476,22 +475,22 @@
                       </div>
                       <div>
                         <label class="form-label">Registration Number (CIN/LLPIN)</label>
-                        <input type="text" class="form-input" id="compRegNo" value="U72200MH2020PTC123456" placeholder="e.g., U12345MH2020PTC123456">
+                        <input type="text" class="form-input" id="compRegNo" placeholder="e.g., U12345MH2020PTC123456">
                       </div>
                     </div>
                     <div class="grid sm:grid-cols-2 gap-4">
                       <div>
                         <label class="form-label">Company Email <span class="required">*</span></label>
-                        <input type="email" class="form-input" id="compEmail" value="info@kunashmedia.com" placeholder="company@domain.com">
+                        <input type="email" class="form-input" id="compEmail" placeholder="company@domain.com">
                       </div>
                       <div>
                         <label class="form-label">Contact Number <span class="required">*</span></label>
-                        <input type="tel" class="form-input" id="compPhone" value="+91-9876543210" placeholder="+91-XXXXXXXXXX">
+                        <input type="tel" class="form-input" id="compPhone" placeholder="+91-XXXXXXXXXX">
                       </div>
                     </div>
                     <div>
                       <label class="form-label">Website</label>
-                      <input type="url" class="form-input" id="compWebsite" value="https://www.kunashmedia.com" placeholder="https://example.com">
+                      <input type="url" class="form-input" id="compWebsite" placeholder="https://example.com">
                     </div>
                   </div>
                 </div>
@@ -525,20 +524,21 @@
                   <div class="grid sm:grid-cols-2 gap-4">
                     <div class="sm:col-span-2">
                       <label class="form-label">Address Line 1 <span class="required">*</span></label>
-                      <input type="text" class="form-input" id="compAddr1" value="401, Creative Hub, BKC" placeholder="Building, Street">
+                      <input type="text" class="form-input" id="compAddr1" placeholder="Building, Street">
                     </div>
                     <div>
                       <label class="form-label">Address Line 2</label>
-                      <input type="text" class="form-input" id="compAddr2" value="Bandra East" placeholder="Locality, Area">
+                      <input type="text" class="form-input" id="compAddr2" placeholder="Locality, Area">
                     </div>
                     <div>
                       <label class="form-label">City <span class="required">*</span></label>
-                      <input type="text" class="form-input" id="compCity" value="Mumbai" placeholder="City name">
+                      <input type="text" class="form-input" id="compCity" placeholder="City name">
                     </div>
                     <div>
                       <label class="form-label">State <span class="required">*</span></label>
                       <select class="form-input" id="compState" onchange="updateStateCode()">
-                        <option value="Maharashtra" selected>Maharashtra</option>
+                        <option value="">Select state</option>
+                        <option value="Maharashtra">Maharashtra</option>
                         <option value="Delhi">Delhi</option>
                         <option value="Karnataka">Karnataka</option>
                         <option value="Tamil Nadu">Tamil Nadu</option>
@@ -563,12 +563,12 @@
                     </div>
                     <div>
                       <label class="form-label">State Code <span class="required">*</span></label>
-                      <input type="text" class="form-input" id="compStateCode" value="27" disabled>
+                      <input type="text" class="form-input" id="compStateCode" disabled>
                       <div class="form-hint">Auto-filled from state selection</div>
                     </div>
                     <div>
                       <label class="form-label">Pincode <span class="required">*</span></label>
-                      <input type="number" class="form-input" id="compPincode" value="400051" placeholder="6-digit PIN">
+                      <input type="number" class="form-input" id="compPincode" placeholder="6-digit PIN">
                     </div>
                     <div>
                       <label class="form-label">Country</label>
@@ -588,7 +588,7 @@
                 <div class="mt-4 grid sm:grid-cols-2 gap-4">
                   <div>
                     <label class="form-label">Date of Incorporation</label>
-                    <input type="date" class="form-input" id="compIncDate" value="2020-08-15">
+                    <input type="date" class="form-input" id="compIncDate">
                   </div>
                   <div>
                     <label class="form-label">Time Zone</label>
@@ -609,12 +609,12 @@
                 <div class="grid md:grid-cols-2 gap-4">
                   <div>
                     <label class="form-label">GSTIN (GST Number)</label>
-                    <input type="text" class="form-input" id="gstGstin" value="27AABCU1234D1ZP" placeholder="15-digit GSTIN">
+                    <input type="text" class="form-input uppercase" id="gstGstin" maxlength="15" placeholder="15-digit GSTIN">
                     <div class="form-hint">Format: 2-digit state code + 10-digit PAN + 3-digit entity code</div>
                   </div>
                   <div>
                     <label class="form-label">PAN Number <span class="required">*</span></label>
-                    <input type="text" class="form-input" id="gstPan" value="AABCU1234D" placeholder="10-digit PAN">
+                    <input type="text" class="form-input uppercase" id="gstPan" maxlength="10" placeholder="10-digit PAN">
                   </div>
                   <div>
                     <label class="form-label">GST Registration Type</label>
@@ -636,7 +636,8 @@
                   <div>
                     <label class="form-label">Default Place of Supply</label>
                     <select class="form-input" id="gstPlaceSupply">
-                      <option selected>Maharashtra</option>
+                      <option value="">Select state</option>
+                      <option>Maharashtra</option>
                       <option>Delhi</option>
                       <option>Karnataka</option>
                       <option>Tamil Nadu</option>
@@ -662,19 +663,19 @@
                   <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                     <div>
                       <label class="form-label">GST Rate 1 (%)</label>
-                      <input type="number" class="form-input" id="gstRate1" value="5" placeholder="e.g. 5" min="0" max="100" step="0.01">
+                      <input type="number" class="form-input" id="gstRate1" placeholder="e.g. 5" min="0" max="100" step="0.01">
                     </div>
                     <div>
                       <label class="form-label">GST Rate 2 (%)</label>
-                      <input type="number" class="form-input" id="gstRate2" value="12" placeholder="e.g. 12" min="0" max="100" step="0.01">
+                      <input type="number" class="form-input" id="gstRate2"  placeholder="e.g. 12" min="0" max="100" step="0.01">
                     </div>
                     <div>
                       <label class="form-label">GST Rate 3 (%)</label>
-                      <input type="number" class="form-input" id="gstRate3" value="18" placeholder="e.g. 18" min="0" max="100" step="0.01">
+                      <input type="number" class="form-input" id="gstRate3"  placeholder="e.g. 18" min="0" max="100" step="0.01">
                     </div>
                     <div>
                       <label class="form-label">GST Rate 4 (%)</label>
-                      <input type="number" class="form-input" id="gstRate4" value="28" placeholder="e.g. 28" min="0" max="100" step="0.01">
+                      <input type="number" class="form-input" id="gstRate4"  placeholder="e.g. 28" min="0" max="100" step="0.01">
                     </div>
                   </div>
                 </div>
@@ -1038,15 +1039,41 @@
     }
 
 
-    var unitsData = [
-      { id: 'unit-001', name: 'Numbers', code: 'NOS', decimals: 0, category: 'Equipment', description: 'Countable items — blowers, pumps, valves' },
-      { id: 'unit-002', name: 'Kilogram', code: 'KGS', decimals: 3, category: 'Chemicals', description: 'Weight-based items — chemicals, media' },
-      { id: 'unit-003', name: 'Litre', code: 'LTR', decimals: 2, category: 'Chemicals', description: 'Liquid chemicals — coagulant, flocculant' }
-    ];
+    var unitsData = [];
 
     var editingUnitId = null;
 
-  
+        function unitsApiBase() {
+      return ORGANIZATION_API + '/' + encodeURIComponent(currentOrganization.organizationId) + '/units';
+    }
+
+    async function unitErrorText(response, fallback) {
+      try {
+        var text = await response.text();
+        if (!text) return fallback;
+        try { var j = JSON.parse(text); return j.message || j.error || fallback; } catch (ignore) { return text; }
+      } catch (ignore) { return fallback; }
+    }
+
+    async function loadUnits() {
+      if (!currentOrganization || !currentOrganization.organizationId) {
+        unitsData = [];
+        renderUnits();
+        return;
+      }
+      try {
+        var response = await fetch(unitsApiBase(), { headers: { 'Accept': 'application/json' } });
+        if (!response.ok) throw new Error('Unable to load units');
+        var list = await response.json();
+        unitsData = (Array.isArray(list) ? list : []).map(function (u) {
+          return { id: u.unitId, name: u.name, code: u.code, decimals: u.decimals, category: u.category, description: u.description };
+        });
+        renderUnits();
+      } catch (error) {
+        console.error('Units load error:', error);
+        showToast('Unable to load units', 'error');
+      }
+    }
   
     function renderUnits() {
       var badgeEl = document.getElementById('unitsCountBadge');
@@ -1135,14 +1162,13 @@
       setUnitFieldError('u_code', false);
     }
 
-    function saveUnit() {
+    async function saveUnit() {
       var name = (document.getElementById('u_name').value || '').trim();
       var code = document.getElementById('u_code').value || '';
       var decimals = parseInt(document.getElementById('u_decimals').value, 10) || 0;
       var category = (document.getElementById('u_category').value || '').trim();
       var description = (document.getElementById('u_description').value || '').trim();
 
-      
       var nameMissing = !name;
       setUnitFieldError('u_name', nameMissing);
       if (nameMissing) {
@@ -1158,8 +1184,7 @@
         return;
       }
 
-      
-      var duplicate = unitsData.some(function(u) {
+      var duplicate = unitsData.some(function (u) {
         return u.code === code && u.id !== editingUnitId;
       });
       if (duplicate) {
@@ -1169,32 +1194,27 @@
       }
       setUnitFieldError('u_code', false);
 
-      if (editingUnitId) {
-        var existing = unitsData.find(function(u) { return u.id === editingUnitId; });
-        if (existing) {
-          existing.name = name;
-          existing.code = code;
-          existing.decimals = decimals;
-          existing.category = category;
-          existing.description = description;
-          showToast('Unit updated successfully', 'success');
-        }
-      } else {
-        unitsData.push({
-          id: 'unit-' + String(Date.now()),
-          name: name,
-          code: code,
-          decimals: decimals,
-          category: category,
-          description: description
-        });
-        showToast('Unit added successfully', 'success');
+      if (!currentOrganization || !currentOrganization.organizationId) {
+        showToast('Please save the organization first, then add units', 'warning');
+        return;
       }
 
-      cancelUnitForm();
-      renderUnits();
+      var isEdit = !!editingUnitId;
+      try {
+        var response = await fetch(isEdit ? unitsApiBase() + '/' + encodeURIComponent(editingUnitId) : unitsApiBase(), {
+          method: isEdit ? 'PUT' : 'POST',
+          headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+          body: JSON.stringify({ name: name, code: code, decimals: decimals, category: category, description: description })
+        });
+        if (!response.ok) throw new Error(await unitErrorText(response, 'Unable to save unit'));
+        showToast(isEdit ? 'Unit updated successfully' : 'Unit added successfully', 'success');
+        cancelUnitForm();
+        await loadUnits();
+      } catch (error) {
+        console.error('Unit save error:', error);
+        showToast(error && error.message ? error.message : 'Unable to save unit', 'error');
+      }
     }
-
     function delUnit(id) {
       var unit = unitsData.find(function(u) { return u.id === id; });
       if (!unit) return;
@@ -1211,11 +1231,19 @@
       openModal(modalContent, { width: 'max-w-md' });
     }
 
-    function confirmDelUnit(id) {
-      unitsData = unitsData.filter(function(u) { return u.id !== id; });
-      closeModal();
-      renderUnits();
-      showToast('Unit deleted successfully', 'warning');
+    async function confirmDelUnit(id) {
+      if (!currentOrganization || !currentOrganization.organizationId) { closeModal(); return; }
+      try {
+        var response = await fetch(unitsApiBase() + '/' + encodeURIComponent(id), { method: 'DELETE' });
+        if (!response.ok) throw new Error(await unitErrorText(response, 'Unable to delete unit'));
+        closeModal();
+        await loadUnits();
+        showToast('Unit deleted successfully', 'warning');
+      } catch (error) {
+        console.error('Unit delete error:', error);
+        closeModal();
+        showToast(error && error.message ? error.message : 'Unable to delete unit', 'error');
+      }
     }
 
     
@@ -1266,7 +1294,7 @@
       if (logoUrl) {
         preview.innerHTML = '<img src="' + logoUrl + '?t=' + Date.now() + '" class="logo-preview" alt="Company Logo">';
       } else {
-        preview.textContent = 'KM';
+        preview.innerHTML = '<i class="fa-regular fa-image"></i>';
       }
     }
 
@@ -1293,14 +1321,21 @@
         gstNumber: organizationValue('gstGstin'),
         taxRegistrationType: organizationValue('gstRegType'),
         taxState: organizationValue('gstPlaceSupply'),
-        defaultTaxRate: organizationValue('gstRate1'),
+        defaultTaxRate: organizationValue('gstRate1') === '' ? null : String(organizationValue('gstRate1')),
+        gstRate2: organizationValue('gstRate2'),
+        gstRate3: organizationValue('gstRate3'),
+        gstRate4: organizationValue('gstRate4'),
+        registrationNumber: organizationValue('compRegNo'),
+        incorporationDate: organizationValue('compIncDate') || null,
+        panNumber: organizationValue('gstPan').toUpperCase(),
+        taxPaymentMethod: organizationValue('gstPayMethod'),
         taxInclusive: organizationValue('gstCalcMethod').toLowerCase().indexOf('inclusive') !== -1,
         defaultUnit: unitsData.length ? unitsData[0].code : '',
-        unitSystem: 'Metric',
-        decimalPrecision: parseInt(organizationValue('u_decimals') || '2', 10),
-        financialYearStart: 'April',
+        unitSystem: (currentOrganization && currentOrganization.unitSystem) || 'Metric',
+        decimalPrecision: (currentOrganization && currentOrganization.decimalPrecision != null) ? currentOrganization.decimalPrecision : 2,
+        financialYearStart: (currentOrganization && currentOrganization.financialYearStart) || 'April',
         timezone: organizationValue('compTimezone'),
-        organizationStatus: 'Active'
+        organizationStatus: (currentOrganization && currentOrganization.organizationStatus) || 'Active'
       };
     }
 
@@ -1323,6 +1358,15 @@
       setOrganizationValue('gstRegType', org.taxRegistrationType);
       setOrganizationValue('gstPlaceSupply', org.taxState);
       setOrganizationValue('gstRate1', org.defaultTaxRate);
+      setOrganizationValue('gstRate2', org.gstRate2);
+      setOrganizationValue('gstRate3', org.gstRate3);
+      setOrganizationValue('gstRate4', org.gstRate4);
+      setOrganizationValue('compRegNo', org.registrationNumber);
+      setOrganizationValue('compIncDate', org.incorporationDate);
+      setOrganizationValue('gstPan', org.panNumber);
+      setOrganizationValue('gstPayMethod', org.taxPaymentMethod);
+      var calcSel = document.getElementById('gstCalcMethod');
+      if (calcSel && org.taxInclusive != null) calcSel.selectedIndex = org.taxInclusive === true ? 1 : 0;
       setOrganizationValue('compTimezone', org.timezone);
       var addressParts = (org.address || '').split(',');
       setOrganizationValue('compAddr1', (addressParts.shift() || '').trim());
@@ -1416,17 +1460,16 @@
           renderOrganizationTable(currentOrganization);
           showOrganizationTablePage();
           loadDocuments();
+          loadUnits();
         } else {
           currentOrganization = null;
           renderOrganizationTable(null);
           showEmptyOrganizationForm();
         }
       } catch (error) {
-        console.error('Organization load error:', error);
-        currentOrganization = null;
-        renderOrganizationTable(null);
-        showEmptyOrganizationForm();
-        showToast('Unable to load organization information', 'error');
+          console.error('Organization load error:', error);
+          renderOrganizationTable(currentOrganization);
+          showToast('Unable to load organization information. Please refresh the page.', 'error');
       }
     }
 
@@ -1457,7 +1500,8 @@
         'compDisplayName','compLegalName','compType','compAddr1','compAddr2',
         'compCity','compState','compCountry','compPincode','compPhone',
         'compEmail','compWebsite','bankName','bankAccountNumber','bankIfscCode','gstGstin','gstRegType','gstPlaceSupply',
-        'gstRate1','compTimezone','gstCalcMethod'
+        'gstRate1','gstRate2','gstRate3','gstRate4','compTimezone','gstCalcMethod',
+        'compRegNo','compIncDate','gstPan','gstPayMethod'
       ];
       ids.forEach(function(id) {
         var el = document.getElementById(id);
@@ -1469,7 +1513,7 @@
         }
       });
       var logo = document.getElementById('logoPreview');
-      if (logo) logo.textContent = 'KM';
+      if (logo) logo.innerHTML = '<i class="fa-regular fa-image"></i>';
       var logoInput = document.getElementById('logoInput');
       if (logoInput) logoInput.value = '';
       if (typeof updateStateCode === 'function') updateStateCode();
@@ -1497,6 +1541,8 @@
       if (formPage) formPage.classList.remove('hidden');
       if (formActions) formActions.classList.remove('hidden');
       clearOrganizationForm();
+      unitsData = [];
+      renderUnits();
       var generalTab = document.querySelector('[data-tab="tab-general"]');
       if (generalTab) generalTab.click();
       window.scrollTo({ top: document.querySelector('.max-w-7xl').offsetTop, behavior: 'smooth' });
@@ -1518,15 +1564,7 @@
 
 
     async function saveCompany() {
-      var name = organizationValue('compLegalName');
-
-      if (!name) {
-        setUnitFieldError('compLegalName', true);
-        showToast('Please enter company name', 'error');
-        return;
-      }
-
-      setUnitFieldError('compLegalName', false);
+      if (!validateOrganizationForm()) return;
 
       var payload = organizationPayload();
 
@@ -1547,8 +1585,7 @@
         });
 
         if (!response.ok) {
-          var errorText = await response.text();
-          throw new Error(errorText || 'Unable to save organization');
+          throw new Error(await unitErrorText(response, 'Unable to save organization'));
         }
 
         currentOrganization = await response.json();
@@ -1587,6 +1624,66 @@
         );
       }
     }
+
+        function validateOrganizationForm() {
+      document.querySelectorAll('.border-red-500').forEach(function (el) { el.classList.remove('border-red-500'); });
+
+      var required = [
+        { id: 'compLegalName', label: 'Legal Company Name', tab: 'tab-general' },
+        { id: 'compDisplayName', label: 'Display Name', tab: 'tab-general' },
+        { id: 'compEmail', label: 'Company Email', tab: 'tab-general' },
+        { id: 'compPhone', label: 'Contact Number', tab: 'tab-general' },
+        { id: 'compAddr1', label: 'Address Line 1', tab: 'tab-general' },
+        { id: 'compCity', label: 'City', tab: 'tab-general' },
+        { id: 'compState', label: 'State', tab: 'tab-general' },
+        { id: 'compPincode', label: 'Pincode', tab: 'tab-general' }
+      ];
+      var formats = [
+        { id: 'compEmail', label: 'Company Email (invalid format)', tab: 'tab-general', ok: function (v) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v); } },
+        { id: 'compPincode', label: 'Pincode (must be 6 digits)', tab: 'tab-general', ok: function (v) { return /^[0-9]{6}$/.test(v); } },
+        { id: 'gstGstin', label: 'GSTIN (invalid format)', tab: 'tab-tax', ok: function (v) { return /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(v.toUpperCase()); } },
+        { id: 'gstPan', label: 'PAN (invalid format)', tab: 'tab-tax', ok: function (v) { return /^[A-Z]{5}[0-9]{4}[A-Z]$/.test(v.toUpperCase()); } }
+      ];
+
+      var problems = [];
+      var firstBad = null;
+      function flag(rule) {
+        var el = document.getElementById(rule.id);
+        if (el) el.classList.add('border-red-500');
+        setUnitFieldError(rule.id, true);
+        problems.push(rule.label);
+        if (!firstBad) firstBad = rule;
+      }
+
+      required.forEach(function (r) { if (!organizationValue(r.id)) flag(r); });
+      formats.forEach(function (f) {
+        var v = organizationValue(f.id);
+        if (v && !f.ok(v) && problems.indexOf(f.label) === -1) {
+          var alreadyMissing = required.some(function (r) { return r.id === f.id && !organizationValue(r.id); });
+          if (!alreadyMissing) flag(f);
+        }
+      });
+
+      if (!problems.length) return true;
+
+      var tabBtn = document.querySelector('[data-tab="' + firstBad.tab + '"]');
+      if (tabBtn) tabBtn.click();
+      var target = document.getElementById(firstBad.id);
+      if (target) { target.scrollIntoView({ behavior: 'smooth', block: 'center' }); target.focus(); }
+
+      var shown = problems.slice(0, 4).join(', ');
+      if (problems.length > 4) shown += ' and ' + (problems.length - 4) + ' more';
+      showToast('Please fix: ' + shown, 'error');
+      return false;
+    }
+
+    // Clear the red border as soon as the user edits the field
+    document.addEventListener('input', function (e) {
+      if (e.target && e.target.classList) e.target.classList.remove('border-red-500');
+    });
+    document.addEventListener('change', function (e) {
+      if (e.target && e.target.classList) e.target.classList.remove('border-red-500');
+    });
 
     function viewOrganization() {
       if (!currentOrganization) return;
@@ -1999,9 +2096,9 @@
           body:formData,
           headers:{'Accept':'application/json'}
         });
+        
         if (!response.ok) {
-          var errorText = await response.text();
-          throw new Error(errorText || 'Unable to upload document');
+          throw new Error(await unitErrorText(response, 'Unable to upload document'));
         }
         var savedOrganization = await response.json();
         if (savedOrganization && savedOrganization.organizationId) {
@@ -2014,7 +2111,7 @@
         return true;
       } catch (error) {
         console.error('Document upload error:', error);
-        if (closeAfterUpload) showToast('Unable to upload document', 'error');
+          if (closeAfterUpload) showToast(error && error.message ? error.message : 'Unable to upload document', 'error');
         return false;
       }
     }
@@ -2105,8 +2202,6 @@
     loadOrganization();
     gateUi();
     document.addEventListener('siec:perms', function () { renderOrganizationTable(currentOrganization); renderDocuments(); gateUi(); });
-    console.log('Units of Measurement:', unitsData.length, '(Inline CRUD — no modal for add/edit)');
-
   </script>
 
 </body>

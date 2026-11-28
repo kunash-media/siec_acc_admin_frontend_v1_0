@@ -404,7 +404,7 @@
 
 <body class="bg-gray-50 text-gray-800 antialiased">
 
-  <div class="flex min-h-screen">
+   <div class="flex min-h-screen">
     <div id="sidebar-root"></div>
 
     <div class="app-main flex-1 flex flex-col min-w-0">
@@ -439,7 +439,6 @@
             </div>
           </div>
 
-        
           <!-- ===== STAT CARDS ===== -->
           <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-3 mb-5">
             <div class="bg-white border border-gray-200 rounded-xl shadow-sm stat-card stat-accent-primary">
@@ -502,7 +501,7 @@
                   <span class="card-title-icon bg-primary-soft text-primary-dark"><i class="fa-solid fa-chart-line"></i></span>
                   <div>
                     <div class="card-title">Income &amp; Expense</div>
-                  <div class="card-sub" id="incExpSub">Last 6 months</div>  
+                    <div class="card-sub" id="incExpSub">&nbsp;</div>
                   </div>
                 </div>
                 <div class="period-dropdown" id="incomeExpPeriod">
@@ -519,7 +518,7 @@
               <div class="card-body">
                 <div id="incExpChart" style="width:100%;height:328px;margin-top:-28px;"></div>
                 <div class="lc-summary-row">
-                 <span>Total Income: <b id="incExpIncome">—</b></span>
+                  <span>Total Income: <b id="incExpIncome">—</b></span>
                   <span>Total Expense: <b id="incExpExpense">—</b></span>
                   <span id="incExpNet" class="text-emerald-600 font-semibold">Net: —</span>
                 </div>
@@ -549,50 +548,12 @@
                   <div class="pie-donut">
                     <svg class="pie-svg" viewBox="0 0 200 200" role="img" aria-label="Top expenses breakdown by category">
                       <g transform="rotate(-90 100 100)">
-                        <circle class="pie-seg" id="pieSeg0" cx="100" cy="100" r="70" fill="none" stroke="#6da84c" stroke-width="34"
-                          stroke-dasharray="146.45 293.37" stroke-dashoffset="0"
-                          data-label="Office Rent" data-pct="33.3%" data-value="₹85,000" data-color="#6da84c"></circle>
-                        <circle class="pie-seg" id="pieSeg1" cx="100" cy="100" r="70" fill="none" stroke="#1985bf" stroke-width="34"
-                          stroke-dasharray="124.03 315.79" stroke-dashoffset="-146.45"
-                          data-label="Staff Salaries" data-pct="28.2%" data-value="₹72,000" data-color="#1985bf"></circle>
-                        <circle class="pie-seg" id="pieSeg2" cx="100" cy="100" r="70" fill="none" stroke="#d97706" stroke-width="34"
-                          stroke-dasharray="83.57 356.25" stroke-dashoffset="-270.48"
-                          data-label="Raw Materials" data-pct="19.0%" data-value="₹48,500" data-color="#d97706"></circle>
-                        <circle class="pie-seg" id="pieSeg3" cx="100" cy="100" r="70" fill="none" stroke="#059669" stroke-width="34"
-                          stroke-dasharray="53.66 386.16" stroke-dashoffset="-354.05"
-                          data-label="Transport &amp; Logistics" data-pct="12.2%" data-value="₹31,200" data-color="#059669"></circle>
-                        <circle class="pie-seg" id="pieSeg4" cx="100" cy="100" r="70" fill="none" stroke="#b45309" stroke-width="34"
-                          stroke-dasharray="32.11 407.71" stroke-dashoffset="-407.71"
-                          data-label="Utilities" data-pct="7.3%" data-value="₹18,750" data-color="#b45309"></circle>
+                        <circle cx="100" cy="100" r="70" fill="none" stroke="#E8EDED" stroke-width="34"></circle>
                       </g>
                     </svg>
                   </div>
                   <div class="pie-legend">
-                    <div class="pie-legend-item" data-seg="pieSeg0">
-                      <span class="pl-dot" style="background:#6da84c;"></span>
-                      <span class="pl-label">Office Rent</span>
-                      <span class="pl-pct">33.3%</span>
-                    </div>
-                    <div class="pie-legend-item" data-seg="pieSeg1">
-                      <span class="pl-dot" style="background:#1985bf;"></span>
-                      <span class="pl-label">Staff Salaries</span>
-                      <span class="pl-pct">28.2%</span>
-                    </div>
-                    <div class="pie-legend-item" data-seg="pieSeg2">
-                      <span class="pl-dot" style="background:#d97706;"></span>
-                      <span class="pl-label">Raw Materials</span>
-                      <span class="pl-pct">19.0%</span>
-                    </div>
-                    <div class="pie-legend-item" data-seg="pieSeg3">
-                      <span class="pl-dot" style="background:#059669;"></span>
-                      <span class="pl-label">Transport &amp; Logistics</span>
-                      <span class="pl-pct">12.2%</span>
-                    </div>
-                    <div class="pie-legend-item" data-seg="pieSeg4">
-                      <span class="pl-dot" style="background:#b45309;"></span>
-                      <span class="pl-label">Utilities</span>
-                      <span class="pl-pct">7.3%</span>
-                    </div>
+                    <div class="text-[11.5px] text-gray-400">Loading…</div>
                   </div>
                 </div>
                 <div class="lc-summary-row" style="margin-top:16px;">
@@ -657,11 +618,8 @@
             </div>
           </div>
 
-
-          <!-- ===== ACTIVE PROJECTS (Bank Accounts commented out → full width) ===== -->
+          <!-- ===== ACTIVE PROJECTS ===== -->
           <div class="grid gap-4 mb-5">
-
-            <!-- Active Projects -->
             <div class="card">
               <div class="card-header">
                 <div class="card-title-row">
@@ -671,52 +629,9 @@
                 <a href="/projects/projects.html" class="card-link">View All →</a>
               </div>
               <div class="divide-y divide-gray-100">
-                <a href="/projects/projects.html?project=PRJ-001" onclick="openProjectModal('PRJ-001'); return false;" class="flex items-center gap-3.5 px-4 py-3.5 table-row-hover cursor-pointer" title="Open project">
-                  <div class="ring-wrap">
-                    <svg viewBox="0 0 40 40" class="w-11 h-11">
-                      <circle cx="20" cy="20" r="17" fill="none" stroke="#E8EDED" stroke-width="4" />
-                      <circle cx="20" cy="20" r="17" fill="none" stroke="#6da84c" stroke-width="4" stroke-linecap="round" stroke-dasharray="106.81" stroke-dashoffset="40.59" />
-                    </svg>
-                    <div class="ring-center text-primary-dark">62%</div>
-                  </div>
-                  <div class="min-w-0 flex-1">
-                    <div class="text-[12.8px] font-semibold text-gray-800 truncate">Operation &amp; Supervision — WHE</div>
-                    <div class="text-[11px] text-gray-400">Sustro Speciality Oils</div>
-                    <div class="prog-bar"><div class="fill prog-green" style="width:62%"></div></div>
-                  </div>
-                </a>
-                <a href="/projects/projects.html?project=PRJ-002" onclick="openProjectModal('PRJ-002'); return false;" class="flex items-center gap-3.5 px-4 py-3.5 table-row-hover cursor-pointer" title="Open project">
-                  <div class="ring-wrap">
-                    <svg viewBox="0 0 40 40" class="w-11 h-11">
-                      <circle cx="20" cy="20" r="17" fill="none" stroke="#E8EDED" stroke-width="4" />
-                      <circle cx="20" cy="20" r="17" fill="none" stroke="#d97706" stroke-width="4" stroke-linecap="round" stroke-dasharray="106.81" stroke-dashoffset="73.70" />
-                    </svg>
-                    <div class="ring-center text-amber-600">31%</div>
-                  </div>
-                  <div class="min-w-0 flex-1">
-                    <div class="text-[12.8px] font-semibold text-gray-800 truncate">Odor Control Unit — Retrofit</div>
-                    <div class="text-[11px] text-gray-400">XYZ Technologies</div>
-                    <div class="prog-bar"><div class="fill prog-amber" style="width:31%"></div></div>
-                  </div>
-                </a>
-                <a href="/projects/projects.html?project=PRJ-003" onclick="openProjectModal('PRJ-003'); return false;" class="flex items-center gap-3.5 px-4 py-3.5 table-row-hover cursor-pointer" title="Open project">
-                  <div class="ring-wrap">
-                    <svg viewBox="0 0 40 40" class="w-11 h-11">
-                      <circle cx="20" cy="20" r="17" fill="none" stroke="#E8EDED" stroke-width="4" />
-                      <circle cx="20" cy="20" r="17" fill="none" stroke="#6da84c" stroke-width="4" stroke-linecap="round" stroke-dasharray="106.81" stroke-dashoffset="12.82" />
-                    </svg>
-                    <div class="ring-center text-primary-dark">88%</div>
-                  </div>
-                  <div class="min-w-0 flex-1">
-                    <div class="text-[12.8px] font-semibold text-gray-800 truncate">Dual Media Filter — Phase II</div>
-                    <div class="text-[11px] text-gray-400">ABC Distributor Group</div>
-                    <div class="prog-bar"><div class="fill prog-green" style="width:88%"></div></div>
-                  </div>
-                </a>
+                <div class="px-4 py-6 text-center text-[12px] text-gray-400">Loading projects…</div>
               </div>
             </div>
-
-        
           </div>
 
           <!-- ===== ALERTS & QUICK ACTIONS ===== -->
@@ -729,49 +644,9 @@
                   <span class="card-title-icon bg-rose-50 text-rose-700"><i class="fa-solid fa-bell"></i></span>
                   <div class="card-title">Alerts &amp; Notifications</div>
                 </div>
-                <!-- <a href="/notifications/notifications.html" class="card-link">View All →</a> -->
               </div>
-              <div class="card-body">
-                <div class="alert-item al-red">
-                  <div class="alert-icon ai-red"><i class="fa-solid fa-triangle-exclamation"></i></div>
-                  <div class="flex-1">
-                    <div class="alert-title">Low Stock Alert: Chemical Dosing Pump</div>
-                    <div class="alert-desc">Stock is 3 units (Reorder level: 5 units). Please reorder soon.</div>
-                    <div class="alert-time">10 minutes ago</div>
-                  </div>
-                </div>
-                <div class="alert-item al-amber">
-                  <div class="alert-icon ai-amber"><i class="fa-solid fa-clock"></i></div>
-                  <div class="flex-1">
-                    <div class="alert-title">Invoice Overdue: INV/25-26/002</div>
-                    <div class="alert-desc">Invoice for ABC Enterprises (₹1,41,865) is 5 days overdue.</div>
-                    <div class="alert-time">1 hour ago</div>
-                  </div>
-                </div>
-                <div class="alert-item al-blue">
-                  <div class="alert-icon ai-blue"><i class="fa-solid fa-check"></i></div>
-                  <div class="flex-1">
-                    <div class="alert-title">Purchase Order Awaiting Approval</div>
-                    <div class="alert-desc">PO/25-26/005 for Premium Raw Materials (₹2,18,500) needs approval.</div>
-                    <div class="alert-time">2 hours ago</div>
-                  </div>
-                </div>
-                <div class="alert-item al-green">
-                  <div class="alert-icon ai-green"><i class="fa-solid fa-hand-holding-dollar"></i></div>
-                  <div class="flex-1">
-                    <div class="alert-title">Payment Received: ₹1,00,000</div>
-                    <div class="alert-desc">Payment received from XYZ Retail Store against INV/25-26/001.</div>
-                    <div class="alert-time">3 hours ago</div>
-                  </div>
-                </div>
-                <div class="alert-item al-purple">
-                  <div class="alert-icon ai-purple"><i class="fa-solid fa-bullseye"></i></div>
-                  <div class="flex-1">
-                    <div class="alert-title">Project Budget Alert: PRJ-001</div>
-                    <div class="alert-desc">Operation &amp; Supervision — WHE budget usage reached 62%.</div>
-                    <div class="alert-time">5 hours ago</div>
-                  </div>
-                </div>
+              <div class="card-body" id="alertsBody">
+                <div class="text-[12px] text-gray-400 py-6 text-center">Loading alerts…</div>
               </div>
             </div>
 
@@ -930,7 +805,8 @@
     // =============================================================
     // DASHBOARD DATA LAYER — live data from /api/v1/dashboard/*
     // =============================================================
-    var DASH_API_BASE = "http://localhost:9093"; // same-origin by default; set to your API host if the frontend is served elsewhere
+    var DASH_API_BASE = "http://localhost:9093"; // same-origin by default; set to your API host if the frontend is served elsewhere 
+
     var PERIOD_CODES = { 'This Fiscal Year': 'THIS_FY', 'Previous Fiscal Year': 'PREV_FY', 'Last 12 Months': 'LAST_12M' };
     var incExpPeriodCode = 'THIS_FY';
     var topExpPeriodCode = 'THIS_FY';
@@ -1099,7 +975,7 @@
       var dom = document.getElementById('incExpChart');
       if (!dom) return null;
       if (typeof echarts === 'undefined') {
-        dom.innerHTML = '<div style="padding:60px 10px;text-align:center;color:#ef4444;font-size:12px;font-weight:600;">ECharts load zali nahi. Internet / ad-blocker tapasa (F12 → Console).</div>';
+        dom.innerHTML = '<div style="padding:60px 10px;text-align:center;color:#ef4444;font-size:12px;font-weight:600;">Chart library could not be loaded. Please check your internet connection or ad-blocker.</div>';
         return null;
       }
       if (incExpChartInst && !incExpChartInst.isDisposed()) return incExpChartInst;
@@ -1366,7 +1242,7 @@
 
     // ---------- ALERTS ----------
     function renderAlerts(list) {
-      var host = cardPartByLink('/notifications/notifications.html', '.card-body');
+     var host = document.getElementById('alertsBody');
       if (!host) return;
       if (!list || !list.length) {
         host.innerHTML = '<div class="text-[12px] text-gray-400 py-6 text-center">No alerts right now. You are all caught up.</div>';
@@ -1385,7 +1261,7 @@
       }).join('');
     }
     function failAlerts(e) {
-      var host = cardPartByLink('/notifications/notifications.html', '.card-body');
+      var host = document.getElementById('alertsBody');
       if (host) host.innerHTML = '<div class="text-[12px] text-rose-500 py-6 text-center">Could not load alerts: ' + esc(e && e.message ? e.message : 'error') + '</div>';
     }
     function loadAlerts() { return dashFetch('/alerts?limit=5').then(renderAlerts); }

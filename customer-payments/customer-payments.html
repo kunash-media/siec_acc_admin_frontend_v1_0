@@ -632,7 +632,10 @@
     function invBalance(i){
       var total=Number(i.invoiceTotalAmountInr||i.invoiceTotalAmount||0),paid=Number(i.invoicePaidAmount||0);
       var own=currentEditPayment&&String(currentEditPayment.invoicePrimeId)===String(i.invoicePrimeId)&&currentEditPayment.status==='received'?currentEditPayment.amount:0;
-      return Math.max(total-paid+own,0);
+      var pend=payments.reduce(function(s,p){
+        return (String(p.invoicePrimeId)===String(i.invoicePrimeId)&&p.status==='pending'&&(!currentEditPayment||p.id!==currentEditPayment.id))?s+p.amount:s;
+      },0);
+      return Math.max(total-paid+own-pend,0);
     }
     function invSelectable(i){
       var s=String(i.invoiceStatus||'').toUpperCase();
@@ -660,6 +663,8 @@
           var sel=document.getElementById('p_invoiceSelect'),inv=sel&&sel.value?customerInvoices.find(function(i){return String(i.invoicePrimeId)===String(sel.value);}):null;
           if(inv&&v>invBalance(inv)+0.0001)msg='Amount exceeds the invoice balance ('+money(invBalance(inv))+')';
         }
+      }else if(el.id==='p_bankAccount'){
+        if(raw.length>150)msg='Deposited To cannot exceed 150 characters';
       }else if(el.id==='p_reference'){
         if(!raw&&payRefRequired())msg='Reference number is required for '+document.getElementById('p_mode').value;
         else if(raw.length>100)msg='Reference is too long (max 100)';
@@ -670,7 +675,53 @@
       }
       paySetErr(el,msg);return !msg;
     }
-    function payValidateAll(){var first=null;['p_date','p_customer','p_amount','p_reference'].forEach(function(id){var el=document.getElementById(id);if(el&&!payCheck(el)&&!first)first=el;});return first;}
+    function payValidateAll(){var first=null;
+      ['p_date','p_customer','p_amount','p_reference','p_bankAccount'].forEach(function(id){var el=document.getElementById(id);if(el&&!payCheck(el)&&!first)first=el;});return first;}
+
+    var sumPage=1,sumSize=10,histPage=1,histSize=10,_invReq=0,activeClientIds=null;
+
+    // ---- pagination (summary table + history list) ----
+    function payPaginate(list,page,size){
+      var total=list.length,pages=Math.max(1,Math.ceil(total/size));
+      page=Math.min(Math.max(1,page),pages);
+      var start=(page-1)*size;
+      return {items:list.slice(start,start+size),page:page,pages:pages,total:total,size:size,from:total?start+1:0,to:Math.min(start+size,total)};
+    }
+    function payPagerHtml(kind,pg){
+      if(!pg.total)return '';
+      var opts=[10,25,50,100].map(function(n){return '<option value="'+n+'"'+(n===pg.size?' selected':'')+'>'+n+'</option>';}).join('');
+      return '<div class="flex items-center justify-between gap-2 flex-wrap px-4 py-2.5 border-t border-gray-100"><div class="flex items-center gap-2"><span class="text-[10px] text-gray-400">Show:</span><select onchange="payPageSize(\''+kind+'\',this.value)" class="text-[10px] border border-gray-300 rounded-lg px-2 py-1 bg-white outline-none">'+opts+'</select><span class="text-[10px] text-gray-400">Showing '+pg.from+'–'+pg.to+' of '+pg.total+'</span></div>'+
+        '<div class="flex items-center gap-2"><button onclick="payGo(\''+kind+'\','+(pg.page-1)+')" '+(pg.page<=1?'disabled':'')+' class="text-[10px] px-2 py-1 border border-gray-200 rounded disabled:opacity-40">Prev</button><span class="text-[10px] text-gray-500">Page '+pg.page+' of '+pg.pages+'</span><button onclick="payGo(\''+kind+'\','+(pg.page+1)+')" '+(pg.page>=pg.pages?'disabled':'')+' class="text-[10px] px-2 py-1 border border-gray-200 rounded disabled:opacity-40">Next</button></div></div>';
+    }
+    function payGo(kind,p){if(kind==='sum'){sumPage=p;renderSummaryTable();}else{histPage=p;filterHistoryList(true);}}
+    function payPageSize(kind,v){var n=parseInt(v,10)||10;if(kind==='sum'){sumSize=n;sumPage=1;renderSummaryTable();}else{histSize=n;histPage=1;filterHistoryList(true);}}
+
+    // ---- active customers only (client-list has no status, so ask get-all-clients) ----
+    async function loadActiveClients(){
+      var ids={},page=1,guard=0;
+      try{
+        while(guard++<200){
+          var res=await apiRequest(API_HOST+'/api/clients/v1/get-all-clients?status=active&page='+page+'&size=100');
+          var d=(res&&res.data)||res||{};
+          (d.customers||[]).forEach(function(c){ids[c.id]=true;});
+          if(!d.pagination||!d.pagination.hasNext)break;
+          page++;
+        }
+        activeClientIds=ids;
+      }catch(e){activeClientIds=null;}   // fall back: show all, the server still rejects inactive ones
+    }
+    function payCustomerSelectable(c,keepId){return !activeClientIds||!!activeClientIds[c.clientStrId]||c.clientStrId===keepId;}
+
+    // ---- history date range ----
+    function historyDatesValid(){
+      var f=document.getElementById('historyFrom'),t=document.getElementById('historyTo'),e=document.getElementById('historyDateErr');
+      if(!f||!t)return true;
+      t.min=f.value||'';f.max=t.value||'';
+      var bad=!!(f.value&&t.value&&f.value>t.value);
+      f.style.borderColor=t.style.borderColor=bad?'#ef4444':'';
+      if(e){e.textContent=bad?'From Date cannot be later than To Date':'';e.classList.toggle('hidden',!bad);}
+      return !bad;
+    }
 
     function renderStats(){
       var today=payToday();
@@ -694,7 +745,7 @@
       var eff=v.length>=PAY_SEARCH_MIN?v.toLowerCase():'';
       clearTimeout(payTimer);
       if(eff===payLastSearch)return;
-      payTimer=setTimeout(function(){payLastSearch=eff;renderSummaryTable();},300);
+      payTimer=setTimeout(function(){payLastSearch=eff;sumPage=1;renderSummaryTable();},300);
     }
     function buildFilteredSummaries(){
       var q=payLastSearch;
@@ -722,10 +773,19 @@
 
     function renderAll(){renderStats();renderCustomerOptions();renderSummaryTable();gateCreate();}
     
-    function filterPayments(){renderSummaryTable();}
-    function clearFilters(){document.getElementById('searchInput').value='';payLastSearch='';clearTimeout(payTimer);document.getElementById('filterCustomer').value='all';document.getElementById('filterMode').value='all';renderSummaryTable();}
+    function filterPayments(){sumPage=1;renderSummaryTable();}
+    function clearFilters(){
+      document.getElementById('searchInput').value='';payLastSearch='';
+      clearTimeout(payTimer);
+      document.getElementById('filterCustomer').value='all';
+      document.getElementById('filterMode').value='all';
+      sumPage=1;renderSummaryTable();
+    }
+    
     function renderSummaryTable(){
-      var rows=buildFilteredSummaries();
+      var allRows=buildFilteredSummaries();
+      var pg=payPaginate(allRows,sumPage,sumSize);sumPage=pg.page;
+      var rows=pg.items;
       var body='';
       if(!rows.length){
         body='<tr><td colspan="7" class="text-center py-12 text-gray-400"><div class="flex justify-center mb-2">'+iconHistory()+'</div>No customer payment records found.</td></tr>';
@@ -742,7 +802,7 @@
           '</tr>';
         }).join('');
       }
-      document.getElementById('paymentsTableWrap').innerHTML='<div class="overflow-x-auto"><table class="w-full"><thead><tr class="bg-gray-200 border border-[#6da84c]"><th class="text-left">Customer</th><th class="text-left">Total Payment</th><th class="text-left">Invoice Amount</th><th class="text-left">Outstanding</th><th class="text-left">Last Payment</th><th class="text-left">Transactions</th><th class="text-left">Actions</th></tr></thead><tbody>'+body+'</tbody></table></div>';
+      document.getElementById('paymentsTableWrap').innerHTML='<div class="overflow-x-auto"><table class="w-full"><thead><tr class="bg-gray-200 border border-[#6da84c]"><th class="text-left">Customer</th><th class="text-left">Total Payment</th><th class="text-left">Invoice Amount</th><th class="text-left">Outstanding</th><th class="text-left">Last Payment</th><th class="text-left">Transactions</th><th class="text-left">Actions</th></tr></thead><tbody>'+body+'</tbody></table></div>'+payPagerHtml('sum',pg);
     }
 
     function openModal(innerHtml,opts){
@@ -767,15 +827,15 @@
 
     function canDo(a){return !window.NavSidebar||NavSidebar.can('customer-payments',a);}
     function gateCreate(){document.querySelectorAll('[onclick^="openAddPayment"]').forEach(function(el){el.style.display=canDo('CREATE')?'':'none';});}
-    function openAddPayment(){currentHistoryCustomer='';openPaymentModal(null);}
+    function openAddPayment(){currentHistoryCustomer='';loadActiveClients().then(function(){openPaymentModal(null);});}
 
   
-    function editPayment(id){var p=payments.find(function(x){return x.id===id;});if(p)openPaymentModal(p);}
+    function editPayment(id){var p=payments.find(function(x){return x.id===id;});if(p)loadActiveClients().then(function(){openPaymentModal(p);});}
 
     function openPaymentModal(existing){
       currentPaymentEditId=existing?existing.id:'';currentEditPayment=existing||null;
       var e=existing||{number:'Auto-generated',date:payToday(),clientStrId:'',amount:'',mode:'Bank Transfer',reference:'',bankAccount:'',invoiceReference:'',invoicePrimeId:null,allocatedAmount:0,notes:'',status:'received'};
-      var options='<option value="">Select customer</option>'+customers.map(function(c){return '<option value="'+esc(c.clientStrId)+'" '+(c.clientStrId===e.clientStrId?'selected':'')+'>'+esc(customerLabel(c))+'</option>';}).join('');
+      var options='<option value="">Select customer</option>'+customers.filter(function(c){return payCustomerSelectable(c,e.clientStrId);}).map(function(c){return '<option value="'+esc(c.clientStrId)+'" '+(c.clientStrId===e.clientStrId?'selected':'')+'>'+esc(customerLabel(c))+'</option>';}).join('');
       var isEdit=!!existing;
       var content=modalHeader(isEdit?'Edit Payment':'Record Payment',isEdit?e.number:'Record a new customer receipt')+
         '<div class="payment-form-shell"><div class="px-5 py-4 modal-scroll"><div class="payment-form-body">'+
@@ -787,8 +847,7 @@
         '<div class="payment-form-section"><div class="text-[10px] font-semibold uppercase tracking-wide text-primary mb-2">Transaction Details</div><div class="grid grid-cols-2 md:grid-cols-4 gap-3">'+
         fld('Mode *','<select class="form-input" id="p_mode" onchange="onPayModeChange()">'+['Bank Transfer','UPI','Cheque','Cash','Credit Card','Debit Card'].map(function(m){return '<option '+(e.mode===m?'selected':'')+'>'+m+'</option>';}).join('')+'</select>')+
         fld('Reference','<input class="form-input" id="p_reference" maxlength="100" value="'+esc(e.reference||'')+'" placeholder="Transaction / cheque number" oninput="payCheck(this)"><div class="pay-err hidden text-[9.5px] text-red-500 mt-0.5"></div>')+
-        fld('Deposited To','<input class="form-input" id="p_bankAccount" value="'+esc(e.bankAccount||'')+'" placeholder="Bank / cash account">')+
-        fld('Status','<select class="form-input" id="p_status"><option value="RECEIVED" '+(e.status==='received'?'selected':'')+'>Received</option><option value="PENDING" '+(e.status==='pending'?'selected':'')+'>Pending</option><option value="BOUNCED" '+(e.status==='bounced'?'selected':'')+'>Bounced</option></select>')+'</div></div>'+
+        fld('Deposited To','<input class="form-input" id="p_bankAccount" maxlength="150" value="'+esc(e.bankAccount||'')+'" placeholder="Bank / cash account (max 150 characters)" oninput="payCheck(this)"><div class="pay-err hidden text-[9.5px] text-red-500 mt-0.5"></div>')+        fld('Status','<select class="form-input" id="p_status"><option value="RECEIVED" '+(e.status==='received'?'selected':'')+'>Received</option><option value="PENDING" '+(e.status==='pending'?'selected':'')+'>Pending</option><option value="BOUNCED" '+(e.status==='bounced'?'selected':'')+'>Bounced</option></select>')+'</div></div>'+
         '<div class="payment-form-section"><div class="text-[10px] font-semibold uppercase tracking-wide text-primary mb-2">Invoice Allocation</div><div class="grid grid-cols-2 gap-3">'+
         fld('Invoice','<select class="form-input" id="p_invoiceSelect"><option value="">No invoice selected</option></select>')+
         fld('Invoice Total (₹)','<input type="number" class="form-input" id="p_allocated" value="'+(e.allocatedAmount||0)+'" readonly>')+'</div><div class="mt-2 text-[11px] text-gray-500">Invoice balance: <b id="outstandingTotal" class="text-amber-600">₹0.00</b></div></div>'+
@@ -806,17 +865,21 @@
       customerInvoices=[];
       var select=document.getElementById('p_invoiceSelect');if(!select)return;
       select.innerHTML='<option value="">Loading invoices...</option>';
+      var my=++_invReq;applySelectedInvoice(''); 
       if(!clientStrId){select.innerHTML='<option value="">Select a customer first</option>';applySelectedInvoice('');return;}
       var customer=customers.find(function(c){return c.clientStrId===clientStrId;});
       if(!customer||!customer.clientPrimeId){select.innerHTML='<option value="">Customer ID unavailable</option>';return;}
       try{
         var result=await apiRequest(INVOICE_API+'/get-all-invoices?customerId='+encodeURIComponent(customer.clientPrimeId)+'&pageNumber=1&pageSize=100');
+        if(my!==_invReq)return;   // a newer customer was picked meanwhile
         customerInvoices=(Array.isArray(result&&result.content)?result.content:[]).filter(invSelectable);
         select.innerHTML='<option value="">Select invoice (optional)</option>'+customerInvoices.map(function(i){
-          var balance=invBalance(i);return '<option value="'+i.invoicePrimeId+'">'+esc(i.invoiceStrId)+' — Balance '+esc(money(balance))+'</option>';}).join('');
+        var balance=invBalance(i);return '<option value="'+i.invoicePrimeId+'">'+esc(i.invoiceStrId)+' — Balance '+esc(money(balance))+'</option>';}).join('');
         select.value=selectedInvoiceId?String(selectedInvoiceId):'';
         applySelectedInvoice(select.value);
-      }catch(err){select.innerHTML='<option value="">Unable to load invoices</option>';showToast(err.message||'Unable to load invoices for this customer.','error');}
+     }catch(err){
+          if(my!==_invReq)return;select.innerHTML='<option value="">Unable to load invoices</option>';
+          showToast(err.message||'Unable to load invoices for this customer.','error');}
     }
     function applySelectedInvoice(invoicePrimeId){
       var invoice=customerInvoices.find(function(i){return String(i.invoicePrimeId)===String(invoicePrimeId);});
@@ -843,6 +906,7 @@
         var invoiceSelect=document.getElementById('p_invoiceSelect');
         var invoicePrimeId=invoiceSelect&&invoiceSelect.value?Number(invoiceSelect.value):null;
         var selectedInvoice=customerInvoices.find(function(i){return String(i.invoicePrimeId)===String(invoicePrimeId);});
+        if(!selectedInvoice)allocated=0;
         var payload={organizationId:getOrganizationId(),clientStrId:clientStrId,receiptNumber:existingId?document.getElementById('p_number').value.trim():'',paymentDate:document.getElementById('p_date').value,amount:amount,paymentMode:document.getElementById('p_mode').value,referenceNumber:document.getElementById('p_reference').value.trim(),bankAccount:document.getElementById('p_bankAccount').value.trim(),invoiceReference:(selectedInvoice||{}).invoiceStrId||'',invoicePrimeId:invoicePrimeId,allocatedAmount:allocated,status:document.getElementById('p_status').value,notes:document.getElementById('p_notes').value.trim()};
         await apiRequest(existingId?CUSTOMER_PAYMENT_API+'/'+encodeURIComponent(existingId):CUSTOMER_PAYMENT_API,{method:existingId?'PUT':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
         closeModal();await loadPayments();showToast(existingId?'Payment updated successfully':'Payment recorded successfully','success');
@@ -867,10 +931,11 @@
       var content='<div class="history-header px-4 py-3 flex items-start justify-between gap-3">'+
         '<div><div class="history-title">Transaction History - '+esc(clientStrId||'—')+'</div><div class="history-account customer-name">'+esc(name||'—')+'</div><div class="history-meta-row"><div><div class="history-account">Total Transactions: '+history.length+'</div><div class="history-account">Outstanding: <span class="history-balance">'+money(outstanding)+'</span></div></div><button onclick="downloadHistoryStatement()" class="history-download">'+iconDownload()+' Download Statement</button></div></div>'+
         '<button onclick="closeModal()" class="history-close">'+iconX()+'</button></div>'+ 
-        '<div class="history-filter-area px-4 py-3 border-b border-gray-200 bg-white"><div class="grid grid-cols-1 sm:grid-cols-3 gap-2"><div><label class="form-label">From Date</label><input id="historyFrom" type="date" class="history-filter w-full" onchange="filterHistoryList()"></div><div><label class="form-label">To Date</label><input id="historyTo" type="date" class="history-filter w-full" onchange="filterHistoryList()"></div><div><label class="form-label">Payment Mode</label><select id="historyMode" class="history-filter w-full" onchange="filterHistoryList()"><option value="all">All Modes</option>'+modes.map(function(m){return '<option value="'+esc(m)+'">'+esc(m)+'</option>';}).join('')+'</select></div></div></div>'+ 
-        '<div class="px-4 py-3 modal-scroll"><div class="history-summary grid grid-cols-3 gap-2 p-2.5 mb-3"><div><div class="text-[9px] text-gray-500">Total Received</div><div id="historyTotal" class="history-summary-value text-sm font-bold">'+money(total)+'</div></div><div><div class="text-[9px] text-gray-500">Invoice Amount</div><div id="historyAllocated" class="history-summary-value text-sm font-bold">'+money(allocated)+'</div></div><div><div class="text-[9px] text-gray-500">Outstanding</div><div id="historyOutstanding" class="history-summary-value text-sm font-bold">'+money(outstanding)+'</div></div></div><div id="historyList" class="space-y-2">'+historyRows(history)+'</div></div>'+ 
+        '<div class="history-filter-area px-4 py-3 border-b border-gray-200 bg-white"><div class="grid grid-cols-1 sm:grid-cols-3 gap-2"><div><label class="form-label">From Date</label><input id="historyFrom" type="date" class="history-filter w-full" onchange="filterHistoryList()"></div><div><label class="form-label">To Date</label><input id="historyTo" type="date" class="history-filter w-full" onchange="filterHistoryList()"><div id="historyDateErr" class="hidden text-[9.5px] text-red-500 mt-0.5"></div></div><div><label class="form-label">Payment Mode</label><select id="historyMode" class="history-filter w-full" onchange="filterHistoryList()"><option value="all">All Modes</option>'+modes.map(function(m){return '<option value="'+esc(m)+'">'+esc(m)+'</option>';}).join('')+'</select></div></div></div>'+ 
+        '<div class="px-4 py-3 modal-scroll"><div class="history-summary grid grid-cols-3 gap-2 p-2.5 mb-3"><div><div class="text-[9px] text-gray-500">Total Received</div><div id="historyTotal" class="history-summary-value text-sm font-bold">'+money(total)+'</div></div><div><div class="text-[9px] text-gray-500">Invoice Amount</div><div id="historyAllocated" class="history-summary-value text-sm font-bold">'+money(allocated)+'</div></div><div><div class="text-[9px] text-gray-500">Outstanding</div><div id="historyOutstanding" class="history-summary-value text-sm font-bold">'+money(outstanding)+'</div></div></div><div id="historyList" class="space-y-2"></div><div id="historyPager"></div></div>'+ 
         '<div class="history-footer flex justify-end px-4 py-3 bg-white"><button onclick="closeModal()" class="view-modal-close">Close</button></div>';
       openModal(content,{width:'max-w-2xl',modalClass:'history-modal'});
+      histPage=1;filterHistoryList(true);
     }
 
     function historyCreditHtml(p){
@@ -884,13 +949,16 @@
         return '<div class="history-item"><div class="history-item-top">'+historyCreditHtml(p)+'<div class="history-date">'+esc(formatHistoryDateTime(p))+'</div></div><div class="history-item-bottom"><div><b>Mode:</b> '+esc(p.mode||'—')+'</div><div><b>Note:</b> <span class="history-note">'+esc(p.notes||'no note')+'</span></div></div><div class="flex justify-end gap-1 mt-2"><button onclick="viewReceipt(\''+esc(p.id)+'\')" class="btn-icon-action" title="View">'+iconEye()+'</button><button onclick="printReceipt(\''+esc(p.id)+'\')" class="btn-icon-action primary" title="Print">'+iconPrint()+'</button>'+(canDo('EDIT')?'<button onclick="editPayment(\''+esc(p.id)+'\')" class="btn-icon-action" title="Edit">'+iconEdit()+'</button>':'')+(canDo('DELETE')?'<button onclick="delPayment(\''+esc(p.id)+'\')" class="btn-icon-action danger" title="Delete">'+iconTrash()+'</button>':'')+'</div></div>';}).join('');
     }
 
-    function filterHistoryList(){
-      var from=(document.getElementById('historyFrom')||{}).value||'';
+    function filterHistoryList(keepPage){
+      if(!keepPage)histPage=1;
+      if(!historyDatesValid())return;      var from=(document.getElementById('historyFrom')||{}).value||'';
       var to=(document.getElementById('historyTo')||{}).value||'';
       var mode=(document.getElementById('historyMode')||{}).value||'all';
       var list=payments.filter(function(p){return p.clientStrId===currentHistoryCustomer&&(!from||p.date>=from)&&(!to||p.date<=to)&&(mode==='all'||p.mode===mode);}).sort(function(a,b){return String(b.date).localeCompare(String(a.date));});
       var total=recvSum(list),agg=invAgg(list),allocated=agg.total,outstanding=agg.outstanding;
-      document.getElementById('historyList').innerHTML=historyRows(list);
+      var hp=payPaginate(list,histPage,histSize);histPage=hp.page;
+      document.getElementById('historyList').innerHTML=historyRows(hp.items);
+      document.getElementById('historyPager').innerHTML=payPagerHtml('hist',hp);
       document.getElementById('historyTotal').textContent=money(total);
       document.getElementById('historyAllocated').textContent=money(allocated);
       document.getElementById('historyOutstanding').textContent=money(outstanding);
@@ -902,6 +970,7 @@
     }
 
     function downloadHistoryStatement(){
+      if(!historyDatesValid()){showToast('From Date cannot be later than To Date','error');return;}
       var from=(document.getElementById('historyFrom')||{}).value||'';var to=(document.getElementById('historyTo')||{}).value||'';var mode=(document.getElementById('historyMode')||{}).value||'all';
       var list=payments.filter(function(p){return p.clientStrId===currentHistoryCustomer&&(!from||p.date>=from)&&(!to||p.date<=to)&&(mode==='all'||p.mode===mode);}).sort(function(a,b){return String(b.date).localeCompare(String(a.date));});
       var lines=[['Receipt Number','Date','Amount','Status','Payment Mode','Reference','Invoice Balance','Note']];
@@ -937,7 +1006,12 @@
     function showToast(message,kind){kind=kind||'success';var colors={success:'bg-green-600',info:'bg-primary',warning:'bg-amber-600',error:'bg-red-600'};var el=document.createElement('div');el.className='toast '+colors[kind]+' text-white font-semibold px-3 py-2 rounded-lg shadow-lg';el.textContent=message;document.getElementById('toastWrap').appendChild(el);setTimeout(function(){el.style.opacity='0';setTimeout(function(){el.remove();},300);},2600);}
 
     async function initializeModule(){
-      try{await loadOrganization();await loadCustomers();await loadPayments();}
+      try{
+        await loadOrganization();
+        await loadCustomers();
+        await loadActiveClients();
+        await loadPayments();
+      }
       catch(error){payments=[];summaries=[];renderAll();showToast(error.message||'Unable to load Customer Payments.','error');}
     }
 

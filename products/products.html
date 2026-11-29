@@ -360,7 +360,10 @@
       variants: '/api/variants/v1',
       inventory: '/api/inventory/v1',
       warehouses: '/api/warehouses/v1',
-      vendorQuickCreate: '/api/vendor/quick-create'
+      vendorQuickCreate: '/api/vendor/quick-create',
+      organization: '/api/organization',
+      orgUnits: '/api/organization/units-list',
+      orgCurrent: '/api/organization/get-org'
     };
 
     // =============================================================
@@ -746,6 +749,104 @@
       } catch (e) {
         warehouses = [];
         showToast('Could not load warehouses: ' + errMsg(e), 'error');
+      }
+    }
+
+        // ---------- UNITS (dropdown from organization units + "Other" to add new) ----------
+    var UNIT_OTHER = '__other__';
+    var unitOptions = [];
+    var unitOrgId = '';
+    var UQC_CODES = [
+      ['NOS','Numbers'],['KGS','Kilograms'],['LTR','Litre'],['MTR','Meter'],['MLT','Millilitre'],['GRM','Gram'],
+      ['TON','Tonne'],['BOX','Box'],['BAG','Bag'],['SET','Set'],['PCS','Pieces'],['DRM','Drum'],['ROL','Roll'],
+      ['PAC','Package'],['SQM','Square Meter'],['CBM','Cubic Meter'],['HRS','Hours'],['DAY','Day'],['OTH','Others']
+    ];
+
+    async function loadUnitOptions() {
+      try {
+        var data = await apiRequest('GET', EP.orgUnits);
+        unitOptions = Array.isArray(data) ? data : [];
+      } catch (e) {
+        unitOptions = [];
+        showToast('Could not load units: ' + errMsg(e), 'error');
+      }
+      refreshUnitSelects();
+    }
+
+    async function getUnitOrgId() {
+      if (unitOrgId) return unitOrgId;
+      var org = await apiRequest('GET', EP.orgCurrent);
+      if (!org || !org.organizationId) throw new Error('Please set up the organization first');
+      unitOrgId = org.organizationId;
+      return unitOrgId;
+    }
+
+    function unitOptionsHtml(selected) {
+      selected = selected || '';
+      var known = unitOptions.some(function (u) { return u.code === selected; });
+      var html = '<option value="">Select unit</option>' + unitOptions.map(function (u) {
+        return '<option value="' + esc(u.code) + '"' + (u.code === selected ? ' selected' : '') + '>' + esc(u.name) + ' (' + esc(u.code) + ')</option>';
+      }).join('');
+      if (selected && selected !== UNIT_OTHER && !known) {
+        html += '<option value="' + esc(selected) + '" selected>' + esc(selected) + ' (current)</option>';
+      }
+      return html + '<option value="' + UNIT_OTHER + '"' + (selected === UNIT_OTHER ? ' selected' : '') + '>Other (add new unit)…</option>';
+    }
+
+    function refreshUnitSelects() {
+      document.querySelectorAll('select[data-unit-select]').forEach(function (el) {
+        var cur = el.value;
+        el.innerHTML = unitOptionsHtml(cur);
+        el.value = cur;
+      });
+    }
+
+    function unitSelectHtml(id, selected) {
+      var codes = UQC_CODES.map(function (c) { return '<option value="' + c[0] + '">' + c[0] + ' — ' + c[1] + '</option>'; }).join('');
+      return '<select id="' + id + '" data-unit-select="1" onchange="onUnitSelectChange(\'' + id + '\')" class="' + inputBase() + '">' + unitOptionsHtml(selected) + '</select>' +
+        '<div id="' + id + '_new" class="hidden mt-2 p-3 rounded-lg border border-gray-300 bg-gray-50">' +
+          '<div class="text-[11.5px] font-semibold text-gray-700 mb-2">New unit (saved to Organization units)</div>' +
+          '<div class="mb-2"><label class="form-label">Unit Name <span class="required">*</span></label>' +
+            '<input id="' + id + '_nName" placeholder="e.g. Kilogram" class="' + inputBase() + '">' + fldErr(id + '_nName') + '</div>' +
+          '<div class="grid grid-cols-2 gap-3">' +
+            '<div><label class="form-label">Unit Code (GST UQC) <span class="required">*</span></label>' +
+              '<select id="' + id + '_nCode" class="' + inputBase() + '">' + codes + '</select></div>' +
+            '<div><label class="form-label">Decimal Places Allowed</label>' +
+              '<select id="' + id + '_nDec" class="' + inputBase() + '"><option value="0" selected>0 (e.g. 48 Nos)</option><option value="1">1 (e.g. 4.5 Kgs)</option><option value="2">2 (e.g. 4.55 Ltr)</option><option value="3">3 (e.g. 4.550 Mtr)</option></select></div>' +
+          '</div></div>';
+    }
+
+    function onUnitSelectChange(id) {
+      var box = document.getElementById(id + '_new');
+      if (box) box.classList.toggle('hidden', val(id) !== UNIT_OTHER);
+    }
+
+    // Returns the unit code to store (or null for none), or false if the user must fix something.
+    async function resolveUnit(id) {
+      var v = val(id);
+      if (v !== UNIT_OTHER) return v === '' ? null : v;
+
+      var name = val(id + '_nName');
+      var code = val(id + '_nCode');
+      var dec = parseInt(val(id + '_nDec'), 10) || 0;
+      setFieldError(id + '_nName', !name);
+      if (!name) { showToast('Please enter the new Unit Name', 'error'); return false; }
+      if (!code) { showToast('Please select a Unit Code', 'error'); return false; }
+
+      var existing = unitOptions.find(function (u) { return u.code === code; });
+      if (existing) {
+        showToast('Unit ' + code + ' already exists — using it', 'info');
+        return existing.code;
+      }
+      try {
+        var orgId = await getUnitOrgId();
+        await apiRequest('POST', EP.organization + '/' + encodeURIComponent(orgId) + '/units',
+          { name: name, code: code, decimals: dec, category: '', description: '' });
+        await loadUnitOptions();
+        return code;
+      } catch (e) {
+        showToast(errMsg(e), 'error');
+        return false;
       }
     }
 
@@ -1273,8 +1374,7 @@
             </div>
             <div class="grid grid-cols-2 gap-3">
               ${fld('HSN / SAC Code', '<input id="f_hsn" value="' + esc(e.hsn) + '" placeholder="e.g. 9503" class="' + inputBase() + '">')}
-              ${fld('Unit', '<input id="f_unit" value="' + esc(e.unit) + '" placeholder="e.g. Pcs / Kg / Ltr" class="' + inputBase() + '">')}
-            </div>
+              ${fld('Unit', unitSelectHtml('f_unit', e.unit))}            </div>
             <div class="grid grid-cols-3 gap-3">
               ${fld('Height', '<input id="f_height" value="' + esc(e.height) + '" placeholder="e.g. 45 cm" class="' + inputBase() + '">')}
               ${fld('Width', '<input id="f_width" value="' + esc(e.width) + '" placeholder="e.g. 30 cm" class="' + inputBase() + '">')}
@@ -1397,7 +1497,7 @@
             ${fld('Length', '<input id="v_length_' + idx + '" class="' + inputBase() + '">')}
           </div>
           <div class="grid grid-cols-2 gap-3">
-            ${fld('Unit', '<input id="v_unit_' + idx + '" placeholder="e.g. Pcs" class="' + inputBase() + '">')}
+            ${fld('Unit', unitSelectHtml('v_unit_' + idx, ''))}
             ${fld('Material Type', '<input id="v_materialType_' + idx + '" class="' + inputBase() + '">')}
           </div>
           <div class="grid grid-cols-2 gap-3">
@@ -1461,6 +1561,7 @@
 
         entries.push({
           row: row,
+          unitSel: 'v_unit_' + idx,
           label: name,
           payload: {
             productStrId: variantTarget.productStrId,
@@ -1469,7 +1570,7 @@
             variantHeight: nz(get('height')),
             variantWidth: nz(get('width')),
             variantLength: nz(get('length')),
-            variantUnit: nz(get('unit')),
+            variantUnit: null,
             variantMaterialType: nz(get('materialType')),
             variantSize: nz(get('size')),
             variantProductNumber: nz(get('productNumber')),
@@ -1494,6 +1595,9 @@
         // sequential, so one bad row (e.g. duplicate SKU) does not hide the result of the others
         for (var i = 0; i < entries.length; i++) {
           try {
+            var vUnit = await resolveUnit(entries[i].unitSel);
+            if (vUnit === false) { failures.push(entries[i].label + ': unit not saved'); continue; }
+            entries[i].payload.variantUnit = vUnit;
             await apiRequest('POST', EP.variants + '/create-variant', entries[i].payload);
             ok++;
             if (seq === modalSeq && entries[i].row.isConnected) entries[i].row.remove();
@@ -1545,7 +1649,7 @@
         productCategory: nz(val('f_category')),
         productSubCategory: nz(val('f_subcategory')),
         productHsnCode: nz(val('f_hsn')),
-        productUnit: nz(val('f_unit')),
+        productUnit: null,
         productHeight: nz(val('f_height')),
         productWidth: nz(val('f_width')),
         productLength: nz(val('f_length')),
@@ -1574,6 +1678,9 @@
 
       await withBusy(btn, async function() {
         try {
+          var unitCode = await resolveUnit('f_unit');
+          if (unitCode === false) return;
+          payload.productUnit = unitCode;
           if (ctx.isEdit) {
             await apiRequest('PATCH', EP.products + '/patch-product/' + encodeURIComponent(ctx.id), payload);
           } else {
@@ -1708,7 +1815,7 @@
               </div>
               <div class="grid grid-cols-2 gap-3">
                 ${fld('HSN / SAC Code', '<input id="vp_hsn" class="' + inputBase() + '">')}
-                ${fld('Unit', '<input id="vp_unit" placeholder="e.g. Pcs / Kg / Ltr" class="' + inputBase() + '">')}
+                ${fld('Unit', unitSelectHtml('vp_unit', ''))}
               </div>
               <div class="grid grid-cols-3 gap-3">
                 ${fld('Height', '<input id="vp_height" class="' + inputBase() + '">')}
@@ -1925,7 +2032,7 @@
         productCategory: nz(val('vp_category')),
         productSubCategory: nz(val('vp_subcategory')),
         productHsnCode: nz(val('vp_hsn')),
-        productUnit: nz(val('vp_unit')),
+        productUnit: null,
         productHeight: nz(val('vp_height')),
         productWidth: nz(val('vp_width')),
         productLength: nz(val('vp_length')),
@@ -1944,6 +2051,9 @@
 
       await withBusy(btn, async function() {
         try {
+          var vpUnit = await resolveUnit('vp_unit');
+          if (vpUnit === false) return;
+          payload.productUnit = vpUnit;
           await apiRequest('POST', EP.products + '/create-product', payload);
           showToast('Item added to inventory', 'success');
 
@@ -1955,6 +2065,7 @@
           });
           setFieldError('vp_name', false);
           setFieldError('vp_stock', false);
+          onUnitSelectChange('vp_unit');
           loadItems();   // refresh the main table in the background
         } catch (e) {
           showToast(errMsg(e), 'error');
@@ -2046,7 +2157,7 @@
     // =============================================================
     renderItems();
     document.addEventListener('siec:perms', function () { renderItems(); });
-    Promise.all([loadWarehouses(), loadItems()]);
+    Promise.all([loadWarehouses(), loadUnitOptions(), loadItems()]);
 </script>
 
 </body> 

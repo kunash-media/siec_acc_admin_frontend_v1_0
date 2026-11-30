@@ -242,31 +242,7 @@
             </div>
             <div class="flex gap-2.5 flex-wrap">
               <!-- Filter Button -->
-              <div class="relative inline-block" data-dd-trigger>
-                <button onclick="toggleFilterDD()" class="inline-flex items-center gap-2 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 text-[12px] font-semibold px-4 py-2.5 rounded-lg transition">
-                  <i class="fa-solid fa-filter"></i>
-                  Filter
-                  <span id="filterBadge" class="hidden text-[10px] bg-primary text-white px-1.5 py-0.5 rounded-full">0</span>
-                </button>
-                <div id="filterDD" data-dd-menu class="hidden absolute top-full left-0 mt-2 w-60 bg-white border border-gray-200 rounded-xl shadow-lg p-3 z-50">
-                  <div class="mb-3">
-                    <label class="text-[11px] font-semibold text-gray-500 uppercase tracking-wide">Category</label>
-                    <select id="filterCategory" onchange="filterItems()" class="form-input text-[12px]">
-                      <option value="all">All Categories</option>
-                    </select>
-                  </div>
-                  <div class="mb-3">
-                    <label class="text-[11px] font-semibold text-gray-500 uppercase tracking-wide">Status</label>
-                    <select id="filterStatus" onchange="filterItems()" class="form-input text-[12px]">
-                      <option value="all">All Status</option>
-                      <option value="green">In Stock</option>
-                      <option value="amber">Low Stock</option>
-                      <option value="red">Reorder</option>
-                    </select>
-                  </div>
-                  <button onclick="clearFilters()" class="text-[12px] text-primary font-semibold hover:underline">Clear Filters</button>
-                </div>
-              </div>
+              
 
               <!-- Vendor Purchase Button -->
               <button onclick="openVendorPurchase()" class="inline-flex items-center gap-2 bg-white border border-[#6da84c] hover:bg-gray-50 text-gray-700 text-[12px] font-semibold px-4 py-1.5 rounded-lg transition shadow-sm">
@@ -312,6 +288,28 @@
                 <div class="text-[16px] font-bold text-primary" id="totalStockValue">₹0</div>
               </div>
             </div>
+          </div>
+
+          <!-- Search + Filters + Reset -->
+          <div class="flex flex-wrap items-center gap-2 mb-4">
+            <div class="relative flex-1 min-w-[220px] max-w-[420px]">
+              <span class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"><i class="fa-solid fa-magnifying-glass text-[12px]"></i></span>
+              <input type="text" id="searchInput" autocomplete="off" oninput="onSearchInput()"
+                placeholder="Search by name, SKU, HSN… (min 3 letters)"
+                class="w-full border border-gray-200 bg-white rounded-lg pl-9 pr-3 py-2 text-[13px] outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition placeholder:text-gray-400">
+            </div>
+            <select id="filterCategory" onchange="filterItems()" class="border border-gray-200 bg-white rounded-lg px-3 py-2 text-[12px] outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary">
+              <option value="all">All Categories</option>
+            </select>
+            <select id="filterStatus" onchange="filterItems()" class="border border-gray-200 bg-white rounded-lg px-3 py-2 text-[12px] outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary">
+              <option value="all">All Status</option>
+              <option value="green">In Stock</option>
+              <option value="amber">Low Stock</option>
+              <option value="red">Reorder</option>
+            </select>
+            <button onclick="clearFilters()" class="inline-flex items-center gap-1.5 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 text-[12px] font-semibold px-3 py-2 rounded-lg transition" title="Reset search and filters">
+              <i class="fa-solid fa-rotate-left"></i> Reset
+            </button>
           </div>
 
           <!-- Items Table Panel -->
@@ -916,7 +914,7 @@
       var status = document.getElementById('filterStatus').value || 'all';
 
       return items.filter(function(it) {
-        var matchSearch = q.length < 2 ? true : (
+       var matchSearch = q.length < 3 ? true : (
           it.name.toLowerCase().indexOf(q) !== -1 ||
           it.sku.toLowerCase().indexOf(q) !== -1 ||
           String(it.id).toLowerCase().indexOf(q) !== -1 ||
@@ -1029,7 +1027,7 @@
       if (searchInput) searchInput.value = '';
       tableState.page = 1;
       renderItems();
-      toggleFilterDD();
+      clearTimeout(searchDebounceTimer);
     }
 
     // =============================================================
@@ -2131,7 +2129,7 @@
 
     // Add search input to top bar
     (function addSearchToTopbar() {
-      var searchContainer = document.querySelector('.app-main header');
+           var searchContainer = null; // search bar now lives below the stat cards
       if (searchContainer) {
         var searchHtml = `
           <div class="hidden sm:flex flex-1 max-w-[420px] relative ml-4">

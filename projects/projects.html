@@ -52,7 +52,7 @@
 
   .stat-card { border: 1px solid #7dc057; transition: transform .15s ease, box-shadow .15s ease; }
   .stat-card:hover { transform: translateY(-2px); box-shadow: 0 4px 20px rgba(0,0,0,.06); }
-  .stat-icon-wrap { width: 36px; height: 36px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; font-size: 15px; }
+  .stat-icon-wrap { width: 33px; height: 33px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; font-size: 15px; border: 1px solid #7dc057; }
 
   .table-row-hover:hover { background: #f8fafc; }
 
@@ -151,8 +151,49 @@
                 <h1 class="text-[16px] sm:text-[22px] font-bold tracking-tight text-gray-900">Project Management</h1>
                 <p class="text-[13px] text-gray-500">Project overview, sales, purchases, expenses, budgets and documents.</p>
               </div>
-              <div class="flex gap-2.5 flex-wrap">
-                <button onclick="exportProjectReport()" class="inline-flex items-center gap-2 bg-white border border-[#6da84c] hover:bg-gray-50 text-gray-700 text-[12px] font-semibold px-4 py-1.5 rounded-lg transition shadow-sm">
+            </div>
+
+            <div class="grid grid-cols-2 md:grid-cols-5 gap-3.5 mb-6">
+              <div class="bg-white rounded-xl shadow-sm p-4 stat-card flex items-center gap-3">
+                <div class="stat-icon-wrap bg-primary-soft text-primary"><i class="fa-solid fa-folder-tree"></i></div>
+                <div><div class="text-[10.5px] font-semibold uppercase tracking-wider text-gray-500">Total Projects</div>
+                <div class="text-[16px] font-bold text-gray-900" id="totalProjects">0</div></div>
+              </div>
+              <div class="bg-white rounded-xl shadow-sm p-4 stat-card flex items-center gap-3">
+                <div class="stat-icon-wrap bg-blue-50 text-blue-600"><i class="fa-solid fa-play"></i></div>
+                <div><div class="text-[10.5px] font-semibold uppercase tracking-wider text-gray-500">Active</div>
+                <div class="text-[16px] font-bold text-blue-600" id="activeProjects">0</div></div>
+              </div>
+              <div class="bg-white rounded-xl shadow-sm p-4 stat-card flex items-center gap-3">
+                <div class="stat-icon-wrap bg-green-50 text-green-600"><i class="fa-solid fa-check-circle"></i></div>
+                <div><div class="text-[10.5px] font-semibold uppercase tracking-wider text-gray-500">Completed</div>
+                <div class="text-[16px] font-bold text-green-600" id="completedProjects">0</div></div>
+              </div>
+              <div class="bg-white rounded-xl shadow-sm p-4 stat-card flex items-center gap-3">
+                <div class="stat-icon-wrap bg-primary-soft text-primary"><i class="fa-solid fa-sack-dollar"></i></div>
+                <div><div class="text-[10.5px] font-semibold uppercase tracking-wider text-gray-500">Total Budget</div>
+                <div class="text-[14px] font-bold text-primary" id="totalBudget">₹0</div></div>
+              </div>
+              <div class="bg-white rounded-xl shadow-sm p-4 stat-card flex items-center gap-3">
+                <div class="stat-icon-wrap bg-amber-50 text-amber-600"><i class="fa-solid fa-chart-line"></i></div>
+                <div><div class="text-[10.5px] font-semibold uppercase tracking-wider text-gray-500">Total Profit</div>
+                <div class="text-[14px] font-bold text-amber-600" id="totalProfit">₹0</div></div>
+              </div>
+            </div>
+
+            <div class="mb-4">
+              <div class="flex gap-2.5 flex-wrap items-center">
+                <div class="relative">
+                  <span class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"><i class="fa-solid fa-magnifying-glass text-[11px]"></i></span>
+                  <input type="text" id="searchInput" oninput="onSearchInput()" autocomplete="off"
+                    placeholder="Search name, customer, code… (min 3 letters)"
+                    class="w-56 sm:w-80 border border-gray-300 bg-white rounded-lg pl-8 pr-3 py-1.5 text-[12px] outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition placeholder:text-gray-400">
+                </div>
+                <button type="button" onclick="resetProjectFilters()" title="Clear search and filters"
+                  class="inline-flex items-center gap-2 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 text-[12px] font-semibold px-4 py-1.5 rounded-lg transition shadow-sm">
+                  <i class="fa-solid fa-rotate-left text-[11px]"></i> Reset
+                </button>
+                <button onclick="exportProjectReport()"class="inline-flex items-center gap-2 bg-white border border-[#6da84c] hover:bg-gray-50 text-gray-700 text-[12px] font-semibold px-4 py-1.5 rounded-lg transition shadow-sm">
                   <i class="fa-solid fa-download"></i> Export
                 </button>
                 <button onclick="openAddProject()" class="inline-flex items-center gap-2 bg-primary hover:bg-primary-dark text-white text-[12px] font-semibold px-4 py-1.5 rounded-lg transition shadow-sm">
@@ -160,35 +201,6 @@
                 </button>
               </div>
             </div>
-
-            <div class="grid grid-cols-2 md:grid-cols-5 gap-3.5 mb-6">
-              <div class="bg-white rounded-xl shadow-sm p-4 stat-card flex items-center gap-3">
-                <div class="stat-icon-wrap bg-primary-soft text-primary"><i class="fa-solid fa-folder-tree"></i></div>
-                <div><div class="text-[10.5px] font-semibold uppercase tracking-wider text-gray-500">Total Projects</div>
-                <div class="text-[22px] font-bold text-gray-900" id="totalProjects">0</div></div>
-              </div>
-              <div class="bg-white rounded-xl shadow-sm p-4 stat-card flex items-center gap-3">
-                <div class="stat-icon-wrap bg-blue-50 text-blue-600"><i class="fa-solid fa-play"></i></div>
-                <div><div class="text-[10.5px] font-semibold uppercase tracking-wider text-gray-500">Active</div>
-                <div class="text-[22px] font-bold text-blue-600" id="activeProjects">0</div></div>
-              </div>
-              <div class="bg-white rounded-xl shadow-sm p-4 stat-card flex items-center gap-3">
-                <div class="stat-icon-wrap bg-green-50 text-green-600"><i class="fa-solid fa-check-circle"></i></div>
-                <div><div class="text-[10.5px] font-semibold uppercase tracking-wider text-gray-500">Completed</div>
-                <div class="text-[22px] font-bold text-green-600" id="completedProjects">0</div></div>
-              </div>
-              <div class="bg-white rounded-xl shadow-sm p-4 stat-card flex items-center gap-3">
-                <div class="stat-icon-wrap bg-primary-soft text-primary"><i class="fa-solid fa-sack-dollar"></i></div>
-                <div><div class="text-[10.5px] font-semibold uppercase tracking-wider text-gray-500">Total Budget</div>
-                <div class="text-[18px] font-bold text-primary" id="totalBudget">₹0</div></div>
-              </div>
-              <div class="bg-white rounded-xl shadow-sm p-4 stat-card flex items-center gap-3">
-                <div class="stat-icon-wrap bg-amber-50 text-amber-600"><i class="fa-solid fa-chart-line"></i></div>
-                <div><div class="text-[10.5px] font-semibold uppercase tracking-wider text-gray-500">Total Profit</div>
-                <div class="text-[18px] font-bold text-amber-600" id="totalProfit">₹0</div></div>
-              </div>
-            </div>
-
             <div id="projectsList" class="mb-6"></div>
           </div>
 
@@ -554,33 +566,28 @@
     // ---------- Search (top bar, server-side) ----------
     var searchDebounceTimer = null;
     function onSearchInput() { clearTimeout(searchDebounceTimer); searchDebounceTimer = setTimeout(applySearch, 350); }
+    var PROJ_SEARCH_MIN = 3;   // change to 2 to start searching earlier
     function applySearch() {
       var input = document.getElementById('searchInput');
       if (!input) return;
       var q = input.value.trim();
-      if (q.length < 2) q = '';
+      if (q.length < PROJ_SEARCH_MIN) q = '';
       if (q === currentSearch) return;
       currentSearch = q;
       loadProjects();
     }
 
-    (function addSearchToTopbar() {
-      var header = document.querySelector('.app-main header');
-      if (!header) return;
-      var searchHtml = `
-        <div class="hidden sm:flex flex-1 max-w-[420px] relative ml-4">
-          <span class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">${iconSearch()}</span>
-          <input type="text" id="searchInput" placeholder="Search projects by name, customer, code… (min 2 letters)" oninput="onSearchInput()"
-            class="w-full border border-gray-200 bg-gray-50 focus:bg-white rounded-lg pl-9 pr-3 py-2 text-[13px] outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition placeholder:text-gray-400">
-        </div>`;
-      var content = header.innerHTML;
-      var idx = content.indexOf('lg:hidden');
-      if (idx !== -1) {
-        var end = content.indexOf('</div>', idx) + 6;
-        header.innerHTML = content.substring(0, end) + searchHtml + content.substring(end);
-      }
-    })();
+    // One click: clears the search box and the status filter, then shows all projects.
+    function resetProjectFilters() {
+      clearTimeout(searchDebounceTimer);
+      var input = document.getElementById('searchInput');
+      if (input) input.value = '';
+      currentSearch = '';
+      currentStatus = 'all';
+      loadProjects();
+    }
 
+   
     // =====================================================================
     // DETAIL VIEW
     // =====================================================================

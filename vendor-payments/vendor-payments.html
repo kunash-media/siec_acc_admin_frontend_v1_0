@@ -434,6 +434,29 @@
             </div>
           </div>
 
+                    <!-- Search + Filters + Reset -->
+          <div class="flex flex-wrap items-center gap-2 mb-4">
+            <div class="relative flex-1 min-w-[220px] max-w-[420px]">
+              <span class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"><i class="fa-solid fa-magnifying-glass text-[12px]"></i></span>
+              <input type="text" id="searchInput" autocomplete="off" oninput="filterPayments()"
+                placeholder="Search by number, vendor, reference… (min 3 letters)"
+                class="w-full border border-gray-200 bg-white rounded-lg pl-9 pr-3 py-2 text-[13px] outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition placeholder:text-gray-400">
+            </div>
+            <select id="modeFilter" onchange="filterPayments()" class="border border-gray-200 bg-white rounded-lg px-3 py-2 text-[12px] outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary">
+              <option value="all">All Modes</option>
+              <option value="Bank Transfer">Bank Transfer</option>
+              <option value="NEFT">NEFT</option>
+              <option value="RTGS">RTGS</option>
+              <option value="UPI">UPI</option>
+              <option value="Cheque">Cheque</option>
+              <option value="Cash">Cash</option>
+            </select>
+           
+            <button onclick="clearFilters()" class="inline-flex items-center gap-1.5 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 text-[12px] font-semibold px-3 py-2 rounded-lg transition" title="Reset search and filters">
+              <i class="fa-solid fa-rotate-left"></i> Reset
+            </button>
+          </div>
+
           <!-- Payments Table Panel -->
           <div id="paymentsPanel"></div>
 
@@ -684,7 +707,8 @@
     }
 
     function populateVendorFilter() {
-      var sel = document.getElementById('filterVendor');
+            var sel = document.getElementById('filterVendor');
+      if (!sel) return;
       var cur = sel.value || 'all';
       sel.innerHTML = '<option value="all">All Vendors</option>' + vendors.map(function (v) {
         return '<option value="' + E(v.id) + '">' + E(v.name) + '</option>';
@@ -697,18 +721,19 @@
     async function loadPayments() {
       var seq = ++loadSeq;
       var q = [];
-      var mode = document.getElementById('filterMode').value;
-      var vendor = document.getElementById('filterVendor').value;
+           var mode = document.getElementById('modeFilter').value;
       var searchEl = document.getElementById('searchInput');
       var search = searchEl ? searchEl.value.trim() : '';
-      if (mode && mode !== 'all') q.push('mode=' + encodeURIComponent(mode));
-      if (vendor && vendor !== 'all') q.push('vendorId=' + encodeURIComponent(vendor));
-      if (search) q.push('search=' + encodeURIComponent(search));
+    
+      if (search.length >= 3) q.push('search=' + encodeURIComponent(search));
 
       try {
         var data = await apiRequest('GET', VP_API + '/get-all-vendor-payments' + (q.length ? '?' + q.join('&') : ''));
         if (seq !== loadSeq) return;
-        payments = (Array.isArray(data) ? data : []).map(normalizePayment);
+               payments = (Array.isArray(data) ? data : []).map(normalizePayment).filter(function (p) {
+          if (!mode || mode === 'all') return true;
+                    return String(p.mode || '').replace(/[\s_]+/g, '').toLowerCase() === mode.replace(/[\s_]+/g, '').toLowerCase();
+        });
         loadState = 'ready';
       } catch (err) {
         if (seq !== loadSeq) return;
@@ -858,22 +883,24 @@
 
     function updateFilterBadge() {
       var n = 0;
-      if (document.getElementById('filterMode').value !== 'all') n++;
-      if (document.getElementById('filterVendor').value !== 'all') n++;
+      if (document.getElementById('modeFilter').value !== 'all') n++;
+     
       var b = document.getElementById('filterBadge');
+      if (!b) return;
+      if (!b) return;
       b.textContent = n;
       b.classList.toggle('hidden', n === 0);
     }
 
     function clearFilters() {
-      document.getElementById('filterMode').value = 'all';
-      document.getElementById('filterVendor').value = 'all';
+      document.getElementById('modeFilter').value = 'all';
+   
       var searchInput = document.getElementById('searchInput');
       if (searchInput) searchInput.value = '';
       currentPayPage = 1;
       updateFilterBadge();
       loadPayments();
-      toggleFilterDD();
+      clearTimeout(filterTimer);
     }
 
     function findPayment(id) {
@@ -1313,7 +1340,7 @@
     // SEARCH (injected in the top bar)
     // =============================================================
     (function addSearchToTopbar() {
-      var searchContainer = document.querySelector('.app-main header');
+      var searchContainer = null; // search bar now lives below the stat cards
       if (searchContainer) {
         var searchHtml = `
           <div class="hidden sm:flex flex-1 max-w-[420px] relative ml-4">

@@ -48,6 +48,8 @@
         <div id="toastWrap" class="fixed bottom-5 right-5 z-[200] flex flex-col gap-2 items-end" aria-live="polite"></div>
         <div id="modalRoot"></div>
 
+        <datalist id="productList"></datalist>
+
         <div class="max-w-7xl mx-auto">
 
           <div class="flex flex-wrap items-start justify-between gap-3 mb-4">
@@ -246,13 +248,19 @@ function escapeHtml(s) {
 }
 const E = escapeHtml;
 const lc = (s) => (s || "").toString().trim().toLowerCase();
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
 const count = (a, ...st) => a.filter((x) => st.includes(lc(x.status))).length;
 const sum = (a, f) => a.reduce((s, x) => s + (Number(f(x)) || 0), 0);
 const round2 = (n) => Math.round(n * 100) / 100;
 const setText = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
 const emptyModulePanel = (m) => `<div class="bg-white border border-gray-200 rounded-xl p-10 text-center text-gray-400 text-xs">${E(m)}</div>`;
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const GST_RATES = [0, 5, 12, 18, 28];
+const gstOptions = (curVal) => {
+  const list = [...GST_RATES];
+  if (curVal !== undefined && curVal !== null && curVal !== "" && !list.includes(Number(curVal))) list.push(Number(curVal)); // keep old records editable
+  return list.map((g) => [String(g), g + "%"]);
+};
 
 function formatDate(iso) {
   if (!iso) return "-";
@@ -264,7 +272,59 @@ function formatCurrency(a) {
   const n = Number(a);
   return isNaN(n) ? "-" : n.toLocaleString("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 });
 }
+
 const fmtTs = (t) => (t ? new Date(t).toLocaleString() : "-");
+
+/* ---------- input validation (inline message below the field) ---------- */
+const RULES = {
+  name: (v) => v && !/^[A-Za-z0-9 ]+$/.test(v) ? "Only letters (A–Z, a–z), numbers (0–9) and spaces are allowed." : "",
+  unit: (v) => v && !/^[A-Za-z0-9]+$/.test(v) ? "Unit can contain only letters and numbers. Spaces and special characters are not allowed." : "",
+  dept: (v) => v && !/^[A-Za-z ]+$/.test(v) ? "Department can contain only letters and spaces. Numbers and special characters are not allowed." : "",
+  qty: (v) => v !== "" && !(/^\d+$/.test(v) && Number(v) > 0) ? "Quantity must be a whole number greater than 0." : "",
+};
+const ruleOf = (el) => el.dataset.rule || (el.classList.contains("li-name") ? "name" : el.classList.contains("li-qty") ? "qty" : el.classList.contains("li-unit") ? "unit" : "");
+function validateInput(el) {
+  document.querySelectorAll("[data-err]").forEach((b) => { if (b._row && !b._row.isConnected) b.remove(); }); // rows removed with an error showing
+  const rule = ruleOf(el);
+  if (!rule) return true;
+  const msg = RULES[rule](el.value.trim());
+  let box = el._errBox;
+  if (!msg) { if (box) box.remove(); el._errBox = null; el.classList.remove("border-red-500"); return true; }
+  if (!box) {
+    const anchor = el.closest(".line-item-row") || el;
+    box = document.createElement("div");
+    box.dataset.err = "1"; box._row = anchor;
+    box.className = "text-red-600 text-[11px] mt-0.5 col-span-2";
+    el._errBox = box;
+    anchor.insertAdjacentElement("afterend", box);
+  }
+  box.textContent = msg; el.classList.add("border-red-500");
+  return false;
+}
+function validateForm(form) {
+  let ok = true;
+  form.querySelectorAll("[data-rule], .li-name, .li-qty, .li-unit").forEach((el) => { if (!validateInput(el)) ok = false; });
+  return ok;
+}
+document.addEventListener("input", (e) => { if (e.target.matches && e.target.matches("input") && ruleOf(e.target)) validateInput(e.target); });
+document.addEventListener("keydown", (e) => { // quantity: no minus / plus / exponent / decimal
+  if (e.target.matches && e.target.matches("input") && ruleOf(e.target) === "qty" && ["-", "+", "e", "E", "."].includes(e.key)) e.preventDefault();
+});
+
+/* ---------- product master -> Item Name suggestions (typing a new name is still allowed) ---------- */
+async function loadProducts() {
+  const names = new Set();
+  try {
+    let page = 0, more = true;
+    while (more && page < 50) {
+      const d = await apiRequest("GET", `${API_HOST}/api/products/v1`, `/get-product-list?page=${page}&size=100`);
+      (d?.content || []).forEach((p) => { const n = (p.productName || p.name || "").trim(); if (n) names.add(n); });
+      more = !!d?.hasNext; page++;
+    }
+  } catch (e) { /* suggestions are optional */ }
+  const dl = document.getElementById("productList");
+  if (dl) dl.innerHTML = [...names].sort((a, b) => a.localeCompare(b)).map((n) => `<option value="${E(n)}"></option>`).join("");
+}
 
 const GRAY = "bg-gray-50 text-gray-500 border-gray-200", AMBER = "bg-amber-50 text-amber-600 border-amber-200",
   GREEN = "bg-green-50 text-green-600 border-green-200", RED = "bg-red-50 text-red-600 border-red-200",
@@ -349,12 +409,13 @@ function fieldHtml(f, src, editing) {
     const opts = typeof f.o === "function" ? f.o(src) : f.o;
     inp = `<select name="${f.n}" class="form-input" ${req} ${f.dis && editing ? "disabled" : ""} ${f.a || ""}>
       ${f.blank ? `<option value="">${E(f.blank)}</option>` : ""}
-      ${opts.map(([val, lab]) => `<option value="${E(val)}" ${(v ?? f.d) === val ? "selected" : ""}>${E(lab)}</option>`).join("")}</select>`;
+      ${opts.map(([val, lab]) => `<option value="${E(val)}" ${String(v ?? f.d) === String(val) ? "selected" : ""}>${E(lab)}</option>`).join("")}</select>`;
   } else if (f.t === "textarea") {
     inp = `<textarea name="${f.n}" rows="3" maxlength="2000" class="form-input" placeholder="${E(f.ph || "")}">${E(v || "")}</textarea>`;
   } else {
     inp = `<input name="${f.n}" type="${f.t || "text"}" class="form-input" ${req} ${f.a || ""}
       ${f.max ? `maxlength="${f.max}"` : ""} ${f.min != null ? `min="${f.min}"` : ""} ${f.step ? `step="${f.step}"` : ""}
+      ${f.rule ? `data-rule="${f.rule}"` : ""} ${f.list ? `list="${f.list}"` : ""} ${f.minToday && !(v && v < today()) ? `min="${today()}"` : ""}
       placeholder="${E(f.ph || "")}" value="${E(v ?? f.d ?? "")}" />`;
   }
   return `<div class="${f.full || f.t === "textarea" ? "col-span-2" : ""}"><label class="form-label">${E(f.l)}${f.req ? " *" : ""}</label>${inp}</div>`;
@@ -415,7 +476,7 @@ const poOptions = (statuses, keep) => (ST.po.all || [])
 const PO_HEAD = [
   { n: "vendorName", l: "Vendor", t: "select", req: 1, full: 1, blank: "Select vendor…", o: (s) => vendorOptions(s) },
   { n: "poDate", l: "PO Date", t: "date", d: today() }, { n: "deliveryDate", l: "Delivery Date", t: "date" },
-  { n: "taxPct", l: "GST %", t: "number", min: 0, step: "0.01", d: 18, a: 'oninput="recalcPo()"' },
+  { n: "taxPct", l: "GST %", t: "select", d: 18, o: (s) => gstOptions(s?.taxPct ?? 18), a: 'onchange="recalcPo()"' },
   { n: "status", l: "Status", t: "select", editOnly: 1, o: (s) => {
     // draft -> approved -> sent are chosen by hand. partial / fully received / closed are set by the server
     // (goods receipts, bills, payments), so they are shown but cannot be picked.
@@ -448,10 +509,12 @@ const MODULES = {
       ["Priority", (r) => priorityBadge(r.priority)], ["Status", (r) => statusBadge(r.status)],
       ["PO", (r) => (r.convertedPoNumber ? E(r.convertedPoNumber) : '<span class="text-gray-300">-</span>')]],
     fields: [
-      { n: "itemName", l: "Item Name", req: 1, max: 255, full: 1 },
-      { n: "quantity", l: "Quantity", t: "number", min: 1, req: 1 }, { n: "unit", l: "Unit", max: 30, ph: "Pcs" },
-      { n: "requestedBy", l: "Requested By", req: 1, max: 255 }, { n: "department", l: "Department", max: 255 },
-      { n: "requiredDate", l: "Required Date", t: "date" },
+      { n: "itemName", l: "Item Name", req: 1, max: 255, full: 1, rule: "name", list: "productList", ph: "Pick a product or type a new item" },
+      { n: "quantity", l: "Quantity", t: "number", min: 1, step: 1, req: 1, rule: "qty" }, 
+      { n: "unit", l: "Unit", max: 30, ph: "Pcs", rule: "unit" },
+      { n: "requestedBy", l: "Requested By", req: 1, max: 255 }, 
+      { n: "department", l: "Department", max: 255, rule: "dept" },
+      { n: "requiredDate", l: "Required Date", t: "date", minToday: 1 },
       { n: "priority", l: "Priority", t: "select", d: "medium", o: [["low", "Low"], ["medium", "Medium"], ["high", "High"]] },
       { n: "status", l: "Status", t: "select", editOnly: 1, full: 1, o: [["pending", "Pending"], ["approved", "Approved"], ["rejected", "Rejected"]] },
       { n: "remarks", l: "Remarks", t: "textarea" },
@@ -508,7 +571,7 @@ const MODULES = {
     formNote: "Partial, fully received and closed are set automatically from goods receipts, bills and payments.",
     collect: (fd, form, ex) => {
       const p = readFields(PO_HEAD, fd);
-      if (p.taxPct === undefined) p.taxPct = 0;
+            p.taxPct = Number(p.taxPct) || 0;
       const src = fd.get("sourcePurchaseStrId");
       if (src && !ex) p.sourcePurchaseStrId = src;
       p.items = [...form.querySelectorAll(".line-item-row")].map((r) => ({
@@ -766,6 +829,7 @@ async function submitForm(evt, key) {
   const fd = new FormData(form);
   let payload;
   try {
+    if (!validateForm(form)) throw new Error("Please fix the highlighted fields.");
     payload = M.collect ? M.collect(fd, form, ex) : readFields(M.fields, fd);
     if (M.prep) M.prep(payload, ex);
   } catch (e) { return showToast(e.message, "error"); }
@@ -838,7 +902,7 @@ function gateCreate() {
     .forEach((el) => { el.style.display = canDo("CREATE") ? "" : "none"; });
 }
 document.addEventListener("siec:perms", () => { Object.keys(MODULES).forEach(renderTable); gateCreate(); });
-document.addEventListener("DOMContentLoaded", () => { loadModule("pr"); loadVendors(); gateCreate(); });
+document.addEventListener("DOMContentLoaded", () => { loadModule("pr"); loadVendors(); loadProducts(); gateCreate();});
 
 
 /* =========================================================================
@@ -888,7 +952,7 @@ function convertPRtoPO(id) {
    ========================================================================= */
 function poItemRow(it = {}) {
   return `<div class="line-item-row">
-    <input class="form-input li-name" maxlength="255" placeholder="Item name" value="${E(it.name ?? "")}" oninput="recalcPo()" />
+    <input class="form-input li-name" list="productList" maxlength="255" placeholder="Pick or type item" value="${E(it.name ?? "")}" oninput="recalcPo()" />
     <input class="form-input li-qty" type="number" min="1" placeholder="Qty" value="${E(it.qty ?? "")}" oninput="recalcPo()" />
     <input class="form-input li-unit" maxlength="30" placeholder="Pcs" value="${E(it.unit ?? "")}" />
     <input class="form-input li-rate" type="number" min="0.01" step="0.01" placeholder="Rate" value="${E(it.rate ?? "")}" oninput="recalcPo()" />
@@ -946,11 +1010,12 @@ async function billForPO(poStrId) {
    ========================================================================= */
 function pbItemRow(it = {}) {
   return `<div class="line-item-row pb-row">
-    <input class="form-input li-name" maxlength="255" placeholder="Item name" value="${E(it.name ?? "")}" oninput="recalcPb()" />
+    <input class="form-input li-name" list="productList" maxlength="255" placeholder="Pick or type item" value="${E(it.name ?? "")}" oninput="recalcPb()" />
     <input class="form-input li-qty" type="number" min="1" step="1" placeholder="Qty" value="${E(it.qty ?? "")}" oninput="recalcPb()" />
     <input class="form-input li-unit" maxlength="30" placeholder="Pcs" value="${E(it.unit ?? "")}" />
-    <input class="form-input li-rate" type="number" min="0.01" step="0.01" placeholder="Rate" value="${E(it.rate ?? "")}" oninput="recalcPb()" />
-    <input class="form-input li-gst" type="number" min="0" max="100" step="0.01" placeholder="GST %" value="${E(it.gstPct ?? 18)}" oninput="recalcPb()" />
+    <input class="form-input li-rate" type="number" min="0.01" step="0.01"
+    <select class="form-input li-gst" onchange="recalcPb()">${gstOptions(it.gstPct ?? 18).map(([v, l]) => `<option value="${v}" ${String(it.gstPct ?? 18) === v ? "selected" : ""}>${l}</option>`).join("")}</select> placeholder="Rate" value="${E(it.rate ?? "")}" oninput="recalcPb()" />
+    
     <button type="button" class="btn-icon-action danger" title="Remove" onclick="removePbItem(this)"><i class="fa-solid fa-xmark"></i></button>
   </div>`;
 }

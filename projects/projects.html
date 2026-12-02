@@ -474,8 +474,40 @@
     var STATUS_OPTIONS = ['active', 'pending', 'onhold', 'completed', 'cancelled'];
     var projects = [];
     var projectMeta = {};
-    var currentStatus = 'all';
+       var currentStatus = 'all';
+    var projPage = 1, projPageSize = 10;
+
+    function changeProjPage(p) {
+      var tp = Math.max(1, Math.ceil(projects.length / projPageSize));
+      projPage = Math.min(Math.max(1, p), tp);
+      renderProjects();
+    }
+    function setProjPageSize(v) { projPageSize = parseInt(v, 10) || 10; projPage = 1; renderProjects(); }
+
+    function projPaginationHtml() {
+      var total = projects.length;
+      var totalPages = Math.max(1, Math.ceil(total / projPageSize));
+      if (projPage > totalPages) projPage = totalPages;
+      var start = total === 0 ? 0 : (projPage - 1) * projPageSize + 1;
+      var end = Math.min(projPage * projPageSize, total);
+      var from = Math.max(1, projPage - 2), to = Math.min(totalPages, from + 4);
+      from = Math.max(1, to - 4);
+      var btn = function (label, page, disabled, active) {
+        return '<button type="button" onclick="changeProjPage(' + page + ')" ' + (disabled ? 'disabled' : '') +
+          ' class="px-2.5 py-1 text-[11px] border rounded-lg ' +
+          (active ? 'bg-primary text-white border-primary' : (disabled ? 'text-gray-300 cursor-not-allowed' : 'text-gray-600 hover:bg-gray-50')) + '">' + label + '</button>';
+      };
+      var nums = '';
+      for (var i = from; i <= to; i++) nums += btn(i, i, false, i === projPage);
+      var sizes = [10, 25, 50, 100].map(function (n) { return '<option value="' + n + '"' + (n === projPageSize ? ' selected' : '') + '>' + n + '</option>'; }).join('');
+      return '<div class="flex items-center justify-between gap-3 flex-wrap px-5 py-3 border-t border-gray-200">' +
+        '<div class="text-[11px] text-gray-500">Showing ' + start + '–' + end + ' of ' + total + '</div>' +
+        '<div class="flex items-center gap-1">' + btn('Previous', projPage - 1, projPage === 1, false) + nums + btn('Next', projPage + 1, projPage === totalPages, false) + '</div>' +
+        '<div class="flex items-center gap-2"><span class="text-[11px] text-gray-400">Show:</span><select onchange="setProjPageSize(this.value)" class="text-[12px] border border-[#6da84c] rounded-lg px-2 py-1 bg-white outline-none">' + sizes + '</select></div>' +
+        '</div>';
+    }
     var currentSearch = '';
+    var projPage = 1, projSize = 10, projPagination = null;
     var selectedProjectId = null;
     var selectedProject = null;
     var tabData = { sales: [], purchases: [], expenses: [], budget: null, documents: [] };
@@ -509,8 +541,32 @@
     }
     var LIST_COLS = ['Project', 'Code', 'Status', 'Progress', 'Budget', 'Profit', 'Actions'];
 
+
+    function projPagerHtml() {
+      var pg = projPagination;
+      if (!pg || !pg.totalItems) return '';
+      var from = (pg.page - 1) * pg.size + 1, to = Math.min(pg.page * pg.size, pg.totalItems);
+      var sizes = [10, 25, 50, 100].map(function(n) {
+        return '<option value="' + n + '"' + (n === projSize ? ' selected' : '') + '>' + n + '</option>';
+      }).join('');
+      return '<div class="flex items-center justify-between gap-2 flex-wrap px-5 py-3 border-t border-gray-100 text-[12px] text-gray-500">' +
+        '<div class="flex items-center gap-2"><span>Show:</span><select class="text-[12px] border border-gray-300 rounded-lg px-2 py-1 bg-white outline-none" onchange="changeProjSize(this.value)">' + sizes + '</select>' +
+        '<span>Showing ' + from + '–' + to + ' of ' + pg.totalItems + '</span></div>' +
+        '<div class="flex items-center gap-2">' +
+        '<button class="px-3 py-1 rounded-lg border border-gray-200 bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed" ' + (pg.hasPrevious ? '' : 'disabled') + ' onclick="goProjPage(' + (pg.page - 1) + ')">Prev</button>' +
+        '<span>Page ' + pg.page + ' of ' + pg.totalPages + '</span>' +
+        '<button class="px-3 py-1 rounded-lg border border-gray-200 bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed" ' + (pg.hasNext ? '' : 'disabled') + ' onclick="goProjPage(' + (pg.page + 1) + ')">Next</button>' +
+        '</div></div>';
+    }
+    function goProjPage(p) { projPage = Math.max(1, p); loadProjects(); }
+    function changeProjSize(v) { projSize = parseInt(v, 10) || 10; projPage = 1; loadProjects(); }
+
+
     function renderProjects() {
-      var rowsHtml = projects.map(function(p) {
+        var totalPages = Math.max(1, Math.ceil(projects.length / projPageSize));
+        if (projPage > totalPages) projPage = totalPages;
+        var paged = projects.slice((projPage - 1) * projPageSize, projPage * projPageSize);
+        var rowsHtml = paged.map(function(p) {
         var fill = p.status === 'completed' ? 'fill-green' : (p.status === 'onhold' ? 'fill-amber' : 'fill-blue');
         var profit = Number(p.profit || 0);
         return `
@@ -535,25 +591,39 @@
       }).join('');
       if (!rowsHtml) rowsHtml = emptyRow(LIST_COLS.length, (currentSearch || currentStatus !== 'all') ? 'No projects match your filters' : 'No projects yet');
 
-      document.getElementById('projectsList').innerHTML = panelWrap(listTitle(projects.length), tableHtml(LIST_COLS, rowsHtml), listHeadExtra());
+      document.getElementById('projectsList').innerHTML = panelWrap(listTitle(projects.length), tableHtml(LIST_COLS, rowsHtml) + projPaginationHtml(), listHeadExtra());
     }
 
     function renderListLoading() {
       document.getElementById('projectsList').innerHTML = panelWrap(listTitle(null), tableHtml(LIST_COLS, loadingRow(LIST_COLS.length)), listHeadExtra());
     }
+
     function renderListError(msg) {
       var body = '<div class="text-center py-12 text-sm"><div class="text-red-600 font-semibold mb-3">' + esc(msg) + '</div>' +
                  '<button class="btn-primary-sm" onclick="loadProjects()"><i class="fa-solid fa-rotate-right"></i> Retry</button></div>';
       document.getElementById('projectsList').innerHTML = panelWrap(listTitle(null), body, '');
     }
 
-    async function loadProjects() {
+        async function loadProjects() {
       renderListLoading();
       try {
         var qs = '?status=' + enc(currentStatus) + '&search=' + enc(currentSearch);
         var body = await apiRequest(PROJECT_API + '/get-all-projects' + qs);
         projects = (body.data && body.data.projects) || [];
         projectMeta = (body.data && body.data.meta) || {};
+
+        // Total Budget / Total Profit cards: leave out Cancelled projects
+        var statBase = projects;
+        if (currentStatus !== 'all' || currentSearch) {
+          try {
+            var allBody = await apiRequest(PROJECT_API + '/get-all-projects?status=all&search=');
+            statBase = (allBody.data && allBody.data.projects) || projects;
+          } catch (e) { /* fall back to the rows on screen */ }
+        }
+        var live = statBase.filter(function (p) { return p.status !== 'cancelled'; });
+        projectMeta.totalBudget = live.reduce(function (s, p) { return s + Number(p.budget || 0); }, 0);
+        projectMeta.totalProfit = live.reduce(function (s, p) { return s + Number(p.profit || 0); }, 0);
+
         renderProjects();
         renderStats();
       } catch (e) {
@@ -561,7 +631,7 @@
       }
     }
 
-    function onStatusFilterChange(v) { currentStatus = v; loadProjects(); }
+    function onStatusFilterChange(v) { currentStatus = v; projPage = 1; loadProjects(); }
 
     // ---------- Search (top bar, server-side) ----------
     var searchDebounceTimer = null;
@@ -573,17 +643,20 @@
       var q = input.value.trim();
       if (q.length < PROJ_SEARCH_MIN) q = '';
       if (q === currentSearch) return;
-      currentSearch = q;
+      currentSearch = q; projPage = 1;
+      projPage = 1;
       loadProjects();
     }
 
     // One click: clears the search box and the status filter, then shows all projects.
     function resetProjectFilters() {
+      projPage = 1;
       clearTimeout(searchDebounceTimer);
       var input = document.getElementById('searchInput');
       if (input) input.value = '';
       currentSearch = '';
       currentStatus = 'all';
+      projPage = 1;
       loadProjects();
     }
 
@@ -1005,6 +1078,17 @@
     // =====================================================================
     // ADD / EDIT PROJECT
     // =====================================================================
+    function PERR(id) { return '<div class="hidden text-[11px] text-red-500 mt-1" id="err_' + id + '"></div>'; }
+    function perr(id, msg) {
+      var el = document.getElementById(id), box = document.getElementById('err_' + id);
+      if (el) el.classList.toggle('border-red-500', !!msg);
+      if (box) { box.textContent = msg || ''; box.classList.toggle('hidden', !msg); }
+    }
+    ['input', 'change'].forEach(function (evt) {
+      document.addEventListener(evt, function (e) {
+        if (['p_name', 'p_client', 'p_customer_text', 'p_hold'].indexOf(e.target.id) !== -1) perr(e.target.id, '');
+      });
+    });
     async function loadClients() {
       if (clientsCache) return clientsCache;
       try {
@@ -1021,6 +1105,25 @@
         showToast('Could not load customers: ' + e.message, 'warning');
         return [];
       }
+    }
+
+    var PROJ_NAME_RE = /^[A-Za-z0-9 ]+$/, PM_RE = /^[A-Za-z ]+$/;
+    function projNameMsg(v) { return v && !PROJ_NAME_RE.test(v) ? 'Only letters, numbers and spaces are allowed. Special characters are not allowed.' : ''; }
+    function pmMsg(v) { return v && !PM_RE.test(v) ? 'Only letters and spaces are allowed. Numbers and special characters are not allowed.' : ''; }
+    document.addEventListener('input', function (e) {
+      if (e.target.id === 'p_name') perr('p_name', projNameMsg(e.target.value.trim()));
+      if (e.target.id === 'p_pm') perr('p_pm', pmMsg(e.target.value.trim()));
+    });
+
+    // true if another project (any status) already uses this name
+    async function projectNameExists(name, selfId) {
+      try {
+        var b = await apiRequest(PROJECT_API + '/get-all-projects?status=all&search=');
+        var list = (b.data && b.data.projects) || [];
+        var norm = function (s) { return String(s || '').trim().replace(/\s+/g, ' ').toLowerCase(); };
+        var n = norm(name);
+        return list.some(function (p) { return p.id !== selfId && norm(p.name) === n; });
+      } catch (e) { return false; }
     }
 
     function openAddProject() { openProjectForm(null); }
@@ -1049,14 +1152,15 @@
         ${modalHeader(isEdit ? 'Edit Project' : 'New Project', isEdit ? 'Code: ' + e.code : 'Project code is generated automatically')}
         <div class="px-6 py-4 modal-scroll">
           <div class="grid grid-cols-2 gap-3">
-            ${fld('Project Name <span class="required">*</span>', '<input type="text" class="form-input" id="p_name" value="' + esc(e.name) + '" placeholder="Project name">')}
+            ${fld('Project Name <span class="required">*</span>', '<input type="text" class="form-input" id="p_name" value="' + esc(e.name) + '" placeholder="Project name">' + PERR('p_name'))}
             <div>
-              ${fld('Customer <span class="required">*</span>', '<select class="form-input" id="p_client" onchange="onCustomerChange()">' + clientOpts + '</select>')}
+              ${fld('Customer <span class="required">*</span>', '<select class="form-input" id="p_client" onchange="onCustomerChange()">' + clientOpts + '</select>' + PERR('p_client'))}
               <div id="p_customer_wrap" style="display:${otherSelected ? 'block' : 'none'};margin-top:-6px;margin-bottom:12px;">
                 <input type="text" class="form-input" id="p_customer_text" value="${esc(otherSelected ? e.customer : '')}" placeholder="Customer name">
+                ${PERR('p_customer_text')}
               </div>
             </div>
-            ${fld('Project Manager', '<input type="text" class="form-input" id="p_pm" value="' + esc(e.pm || '') + '" placeholder="PM name">')}
+            ${fld('Project Manager', '<input type="text" class="form-input" id="p_pm" value="' + esc(e.pm || '') + '" placeholder="PM name">' + PERR('p_pm'))}
             ${fld('Status', '<select class="form-input" id="p_status" onchange="onStatusChange()">' + statusOpts + '</select>')}
             ${fld('Start Date', '<input type="date" class="form-input" id="p_start" value="' + esc(e.startDate || '') + '">')}
             ${fld('End Date', '<input type="date" class="form-input" id="p_end" value="' + esc(e.endDate || '') + '">')}
@@ -1067,7 +1171,7 @@
             ${fld('Hours Budget (₹)', '<input type="number" min="0" class="form-input" id="p_hbudget" value="' + esc(numVal(e.hoursBudget)) + '" placeholder="0.00">')}
           </div>
           <div id="p_hold_wrap" style="display:${e.status === 'onhold' ? 'block' : 'none'};">
-            ${fld('Hold Reason <span class="required">*</span>', '<input type="text" class="form-input" id="p_hold" value="' + esc(e.holdReason || '') + '" placeholder="Why is the project on hold?">')}
+            ${fld('Hold Reason <span class="required">*</span>', '<input type="text" class="form-input" id="p_hold" value="' + esc(e.holdReason || '') + '" placeholder="Why is the project on hold?">' + PERR('p_hold'))}
           </div>
           ${fld('Description', '<textarea rows="2" class="form-input" id="p_desc" placeholder="Project description">' + esc(e.description || '') + '</textarea>')}
           <div class="form-hint">Purchase + expense + hours budget cannot exceed the total budget.</div>
@@ -1090,10 +1194,32 @@
       var status = v('p_status');
       var customerText = v('p_customer_text').trim();
 
-      if (!name) { showToast('Project name is required', 'error'); return; }
-      if (!sel || (sel === '__other__' && !customerText)) { showToast('Please select or enter a customer', 'error'); return; }
-      if (status === 'onhold' && !v('p_hold').trim()) { showToast('Hold reason is required when the project is On Hold', 'error'); return; }
+      var badIds = [];
+      var nameErr = !name ? 'Project name is required' : projNameMsg(name);
+      perr('p_name', nameErr);
+      if (nameErr) badIds.push('p_name');
+      var pmErr = pmMsg(v('p_pm').trim());
+      perr('p_pm', pmErr);
+      if (pmErr) badIds.push('p_pm');
+      perr('p_client', sel ? '' : 'Please select a customer');
+      if (!sel) badIds.push('p_client');
+      perr('p_customer_text', (sel === '__other__' && !customerText) ? 'Customer name is required' : '');
+      if (sel === '__other__' && !customerText) badIds.push('p_customer_text');
+      var holdBad = status === 'onhold' && !v('p_hold').trim();
+      perr('p_hold', holdBad ? 'Hold reason is required when the project is On Hold' : '');
+      if (holdBad) badIds.push('p_hold');
+      if (badIds.length) {
+        document.getElementById(badIds[0]).focus();
+        showToast('Please fill the highlighted fields', 'error');
+        return;
+      }
 
+      if (await projectNameExists(name, existingId)) {
+        perr('p_name', 'A project named "' + name + '" already exists. Please use a different name.');
+        document.getElementById('p_name').focus();
+        showToast('Project name already exists', 'error');
+        return;
+      }
       var progressRaw = v('p_progress');
       // Only fields that exist in ProjectRequestDto - the backend rejects unknown properties.
       var payload = {
@@ -1134,10 +1260,26 @@
     // =====================================================================
     // EXPORT (CSV from the backend)
     // =====================================================================
-    async function exportProjectReport() {
-      showToast('Exporting project report...', 'info');
-      await downloadFromApi('/api/projects/v1/export', 'projects.csv');
-    }
+      function exportProjectReport() {
+        if (!projects.length) { showToast('No projects to export', 'warning'); return; }
+        var head = ['Project Code', 'Project Name', 'Customer', 'Project Manager', 'Status', 'Progress %', 'Start Date', 'End Date', 'Budget', 'Revenue', 'Actual Cost', 'Profit'];
+        var statusText = function (s) { return s === 'onhold' ? 'On Hold' : (s ? s.charAt(0).toUpperCase() + s.slice(1) : ''); };
+        var cell = function (x) {
+          var s = x == null ? '' : String(x);
+          return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+        };
+        var lines = [head.join(',')];
+        projects.forEach(function (p) {
+          lines.push([p.code, p.name, p.customer, p.pm, statusText(p.status), p.progress, p.startDate, p.endDate, p.budget, p.revenue, p.actualCost, p.profit].map(cell).join(','));
+        });
+        var blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+        var url = URL.createObjectURL(blob), a = document.createElement('a');
+        a.href = url;
+        a.download = 'projects_' + currentStatus + '_' + new Date().toISOString().slice(0, 10) + '.csv';
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 30000);
+        showToast('Exported ' + projects.length + ' project(s)', 'success');
+      }
 
         function canDo(a) { return !window.NavSidebar || NavSidebar.can('projects', a); }
     function gateUi() {

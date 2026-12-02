@@ -32,7 +32,7 @@
 </script>
 
 <link rel="stylesheet" href="/assets/css/nav-sidebar.css" />
-<link rel="stylesheet" href="/purchase-orders/purchase.css" />
+<link rel="stylesheet" href="/purchase-orders/purchase.css?v=1.0.0" />
 </head>
 
 <body class="bg-gray-50 text-gray-800 antialiased text-sm">
@@ -178,7 +178,6 @@
     </div>
   </div>
 
-  <script src="/assets/js/shared-data.js"></script>
   <script src="/assets/js/nav-sidebar.js"></script>
   <script>
     NavSidebar.init({
@@ -197,7 +196,7 @@
    PurchaseBillRequestDto, PurchaseBillPaymentRequestDto, GoodsReceiptRequestDto).
    Vendors come from the vendor master: GET /api/vendor/vendor-list (raw array, not wrapped).
    ========================================================================= */
-const API_HOST = "http://localhost:9093"; // set window.API_HOST once (e.g. in shared-data.js) to change it everywhere
+const API_HOST = "http://localhost:9093"; 
 const PR_API_BASE = `${API_HOST}/api/purchases/v1`;
 const PO_API_BASE = `${API_HOST}/api/purchase-orders/v1`;
 const PB_API_BASE = `${API_HOST}/api/purchase-bills/v1`;
@@ -276,18 +275,27 @@ function formatCurrency(a) {
 const fmtTs = (t) => (t ? new Date(t).toLocaleString() : "-");
 
 /* ---------- input validation (inline message below the field) ---------- */
+const REMARKS_MIN = 200; // bug 5: minimum remarks length, change here
 const RULES = {
   name: (v) => v && !/^[A-Za-z0-9 ]+$/.test(v) ? "Only letters (A–Z, a–z), numbers (0–9) and spaces are allowed." : "",
   unit: (v) => v && !/^[A-Za-z0-9]+$/.test(v) ? "Unit can contain only letters and numbers. Spaces and special characters are not allowed." : "",
   dept: (v) => v && !/^[A-Za-z ]+$/.test(v) ? "Department can contain only letters and spaces. Numbers and special characters are not allowed." : "",
   qty: (v) => v !== "" && !(/^\d+$/.test(v) && Number(v) > 0) ? "Quantity must be a whole number greater than 0." : "",
+  rate: (v) => v !== "" && !(/^\d+(\.\d{1,2})?$/.test(v) && Number(v) > 0) ? "Rate must be a number greater than 0 (up to 2 decimals). Letters, negative values and special characters are not allowed." : "",
+  challan: (v) => v && !/^[A-Za-z0-9]+$/.test(v) ? "Only letters (A–Z, a–z) and numbers (0–9) are allowed. No spaces or special characters." : "",
+  person: (v) => v && !/^[A-Za-z ]+$/.test(v) ? "Only letters and spaces are allowed. Numbers and special characters are not allowed." : "",
+  remarks: (v) => v && v.length < REMARKS_MIN ? "Remarks must be at least " + REMARKS_MIN + " characters (currently " + v.length + ")." : "",
+  recvdate: (v, el) => v && el.max && v > el.max ? "Received date cannot be in the future." : "",
+  billdate: (v, el) => v && el.min && v < el.min ? "Bill date cannot be in the past." : "",
 };
-const ruleOf = (el) => el.dataset.rule || (el.classList.contains("li-name") ? "name" : el.classList.contains("li-qty") ? "qty" : el.classList.contains("li-unit") ? "unit" : "");
+
+const ruleOf = (el) => el.dataset.rule || (el.classList.contains("li-name") ? "name" : el.classList.contains("li-qty") ? "qty" : el.classList.contains("li-unit") ? "unit" : el.classList.contains("li-rate") ? "rate" : "");
+
 function validateInput(el) {
   document.querySelectorAll("[data-err]").forEach((b) => { if (b._row && !b._row.isConnected) b.remove(); }); // rows removed with an error showing
   const rule = ruleOf(el);
   if (!rule) return true;
-  const msg = RULES[rule](el.value.trim());
+    const msg = RULES[rule](el.value.trim(), el);
   let box = el._errBox;
   if (!msg) { if (box) box.remove(); el._errBox = null; el.classList.remove("border-red-500"); return true; }
   if (!box) {
@@ -303,13 +311,17 @@ function validateInput(el) {
 }
 function validateForm(form) {
   let ok = true;
-  form.querySelectorAll("[data-rule], .li-name, .li-qty, .li-unit").forEach((el) => { if (!validateInput(el)) ok = false; });
+  form.querySelectorAll("[data-rule], .li-name, .li-qty, .li-unit, .li-rate").forEach((el) => { if (!validateInput(el)) ok = false; });
   return ok;
 }
-document.addEventListener("input", (e) => { if (e.target.matches && e.target.matches("input") && ruleOf(e.target)) validateInput(e.target); });
+document.addEventListener("input", (e) => { if (e.target.matches && e.target.matches("input, textarea") && ruleOf(e.target)) validateInput(e.target); });
 document.addEventListener("keydown", (e) => { // quantity: no minus / plus / exponent / decimal
-  if (e.target.matches && e.target.matches("input") && ruleOf(e.target) === "qty" && ["-", "+", "e", "E", "."].includes(e.key)) e.preventDefault();
-});
+  if (e.target.matches && e.target.matches("input")) {
+    const r = ruleOf(e.target);
+    if (r === "qty" && ["-", "+", "e", "E", "."].includes(e.key)) e.preventDefault();
+    if (r === "rate" && ["-", "+", "e", "E"].includes(e.key)) e.preventDefault();
+  }}
+);
 
 /* ---------- product master -> Item Name suggestions (typing a new name is still allowed) ---------- */
 async function loadProducts() {
@@ -411,11 +423,13 @@ function fieldHtml(f, src, editing) {
       ${f.blank ? `<option value="">${E(f.blank)}</option>` : ""}
       ${opts.map(([val, lab]) => `<option value="${E(val)}" ${String(v ?? f.d) === String(val) ? "selected" : ""}>${E(lab)}</option>`).join("")}</select>`;
   } else if (f.t === "textarea") {
-    inp = `<textarea name="${f.n}" rows="3" maxlength="2000" class="form-input" placeholder="${E(f.ph || "")}">${E(v || "")}</textarea>`;
+    inp = `<textarea name="${f.n}" rows="3" maxlength="2000" ${f.rule ? `data-rule="${f.rule}"` : ""} class="form-input" placeholder="${E(f.ph || "")}">${E(v || "")}</textarea>`;
   } else {
     inp = `<input name="${f.n}" type="${f.t || "text"}" class="form-input" ${req} ${f.a || ""}
       ${f.max ? `maxlength="${f.max}"` : ""} ${f.min != null ? `min="${f.min}"` : ""} ${f.step ? `step="${f.step}"` : ""}
-      ${f.rule ? `data-rule="${f.rule}"` : ""} ${f.list ? `list="${f.list}"` : ""} ${f.minToday && !(v && v < today()) ? `min="${today()}"` : ""}
+      ${f.rule ? `data-rule="${f.rule}"` : ""} ${f.list ? `list="${f.list}"` : ""}
+       ${f.minToday && !(v && v < today()) ? `min="${today()}"` : ""} 
+       ${f.maxToday ? `max="${today()}"` : ""}
       placeholder="${E(f.ph || "")}" value="${E(v ?? f.d ?? "")}" />`;
   }
   return `<div class="${f.full || f.t === "textarea" ? "col-span-2" : ""}"><label class="form-label">${E(f.l)}${f.req ? " *" : ""}</label>${inp}</div>`;
@@ -492,7 +506,7 @@ const PB_HEAD = [
       .filter((o) => BILLABLE_PO.includes(lc(o.status)) || (src && o.poNumber === src.poNumber))
       .map((o) => [o.poNumber, `${o.poNumber} — ${o.vendorName}`]) },
   { n: "vendorName", l: "Vendor", t: "select", req: 1, full: 1, blank: "Select vendor…", o: (s) => vendorOptions(s) },
-  { n: "billDate", l: "Bill Date", t: "date", d: today() }, { n: "dueDate", l: "Due Date", t: "date" },
+  { n: "billDate", l: "Bill Date", t: "date", d: today(), minToday: 1, rule: "billdate" }, { n: "dueDate", l: "Due Date", t: "date" },
 ];
 
 const MODULES = {
@@ -517,7 +531,7 @@ const MODULES = {
       { n: "requiredDate", l: "Required Date", t: "date", minToday: 1 },
       { n: "priority", l: "Priority", t: "select", d: "medium", o: [["low", "Low"], ["medium", "Medium"], ["high", "High"]] },
       { n: "status", l: "Status", t: "select", editOnly: 1, full: 1, o: [["pending", "Pending"], ["approved", "Approved"], ["rejected", "Rejected"]] },
-      { n: "remarks", l: "Remarks", t: "textarea" },
+      { n: "remarks", l: "Remarks", t: "textarea", rule: "remarks" },
     ],
     actions: (r) => {
       const s = lc(r.status);
@@ -553,7 +567,7 @@ const MODULES = {
       <input type="hidden" name="sourcePurchaseStrId" value="${E(src?.sourcePurchaseStrId || "")}" />
       <div class="col-span-2">
         <label class="form-label">Items *</label>
-        <div class="line-item-header"><span>Item</span><span>Qty</span><span>Unit</span><span>Rate (₹)</span><span style="text-align:right">Amount (₹)</span><span></span></div>
+        <div class="line-item-header" style="display:grid;grid-template-columns:minmax(0,2.2fr) minmax(0,.8fr) minmax(0,.8fr) minmax(0,1fr) minmax(0,1fr) 32px;gap:.5rem;align-items:center;"><span>Item</span>span>Qty</span><span>Unit</span><span>Rate (₹)</span><span style="text-align:right">Amount (₹)</span><span></span></div>
         <div id="poItems">${((src?.items && src.items.length) ? src.items : [{}]).map(poItemRow).join("")}</div>
         <button type="button" onclick="addPoItem()" class="text-primary font-semibold text-[11px] mt-1"><i class="fa-solid fa-plus"></i> Add item</button>
         <div class="po-totals" id="poTotals"></div>
@@ -624,7 +638,7 @@ const MODULES = {
       ${formFields(PB_HEAD, src, editing)}
       <div class="col-span-2">
         <label class="form-label">Items *</label>
-        <div class="line-item-header pb-row"><span>Item</span><span>Qty</span><span>Unit</span><span>Rate (₹)</span><span>GST %</span><span></span></div>
+        <div class="line-item-header pb-row" style="display:grid;grid-template-columns:minmax(0,2.2fr) minmax(0,.8fr) minmax(0,.8fr) minmax(0,1fr) minmax(0,1fr) 32px;gap:.5rem;align-items:center;"><span>Item</span><span>Qty</span><span>Unit</span><span>Rate (₹)</span><span>GST %</span><span></span></div>
         <div id="pbItems">${((src?.items && src.items.length) ? src.items : [{}]).map(pbItemRow).join("")}</div>
         <button type="button" onclick="addPbItem()" class="text-primary font-semibold text-[11px] mt-1"><i class="fa-solid fa-plus"></i> Add item</button>
         <div id="pbInfo" class="form-hint mt-1"></div>
@@ -697,9 +711,9 @@ const MODULES = {
       { n: "grnInfo", t: "info" },
       { n: "receivedQty", l: "Received Qty", t: "number", min: 1, req: 1, a: 'id="grnRecv"' },
       { n: "rejectedQty", l: "Rejected Qty", t: "number", min: 0, d: 0 },
-      { n: "receivedDate", l: "Received Date", t: "date", req: 1, d: today() }, { n: "challanNumber", l: "Challan / Invoice No.", max: 100 },
-      { n: "receivedBy", l: "Received By", max: 255, full: 1 },
-      { n: "remarks", l: "Remarks (damage, shortage…)", t: "textarea" },
+      { n: "receivedDate", l: "Received Date", t: "date", req: 1, d: today(), maxToday: 1, rule: "recvdate" }, { n: "challanNumber", l: "Challan / Invoice No.", max: 100, rule: "challan" },
+      { n: "receivedBy", l: "Received By", max: 255, full: 1, rule: "person" },
+      { n: "remarks", l: "Remarks (damage, shortage…)", t: "textarea", rule: "remarks" },
     ],
     formNote: "PO and item can't be changed after saving. Status (partial / completed) is set automatically by the server.",
     beforeOpen: async () => {
@@ -951,7 +965,7 @@ function convertPRtoPO(id) {
    PO: line-item builder, status patch, shortcuts to GRN / bill
    ========================================================================= */
 function poItemRow(it = {}) {
-  return `<div class="line-item-row">
+  return `<div class="line-item-row" style="display:grid;grid-template-columns:minmax(0,2.2fr) minmax(0,.8fr) minmax(0,.8fr) minmax(0,1fr) minmax(0,1fr) 32px;gap:.5rem;align-items:center;">
     <input class="form-input li-name" list="productList" maxlength="255" placeholder="Pick or type item" value="${E(it.name ?? "")}" oninput="recalcPo()" />
     <input class="form-input li-qty" type="number" min="1" placeholder="Qty" value="${E(it.qty ?? "")}" oninput="recalcPo()" />
     <input class="form-input li-unit" maxlength="30" placeholder="Pcs" value="${E(it.unit ?? "")}" />
@@ -1009,16 +1023,20 @@ async function billForPO(poStrId) {
    PB: item rows, live totals, PO picker pre-fills billable items, payments
    ========================================================================= */
 function pbItemRow(it = {}) {
-  return `<div class="line-item-row pb-row">
+  const gst = Number(it.gstPct ?? 18);
+  const rates = [0, 5, 12, 18, 28];
+  if (!rates.includes(gst)) rates.push(gst); // keep old records editable
+  const grid = "display:grid;grid-template-columns:minmax(0,2.2fr) minmax(0,.8fr) minmax(0,.8fr) minmax(0,1fr) minmax(0,1fr) 32px;gap:.5rem;align-items:center;";
+  return `<div class="line-item-row pb-row" style="${grid}">
     <input class="form-input li-name" list="productList" maxlength="255" placeholder="Pick or type item" value="${E(it.name ?? "")}" oninput="recalcPb()" />
     <input class="form-input li-qty" type="number" min="1" step="1" placeholder="Qty" value="${E(it.qty ?? "")}" oninput="recalcPb()" />
     <input class="form-input li-unit" maxlength="30" placeholder="Pcs" value="${E(it.unit ?? "")}" />
-    <input class="form-input li-rate" type="number" min="0.01" step="0.01"
-    <select class="form-input li-gst" onchange="recalcPb()">${gstOptions(it.gstPct ?? 18).map(([v, l]) => `<option value="${v}" ${String(it.gstPct ?? 18) === v ? "selected" : ""}>${l}</option>`).join("")}</select> placeholder="Rate" value="${E(it.rate ?? "")}" oninput="recalcPb()" />
-    
-    <button type="button" class="btn-icon-action danger" title="Remove" onclick="removePbItem(this)"><i class="fa-solid fa-xmark"></i></button>
+    <input class="form-input li-rate" type="number" min="0.01" step="0.01" placeholder="Rate" value="${E(it.rate ?? "")}" oninput="recalcPb()" />
+    <select class="form-input li-gst" onchange="recalcPb()">${rates.map((r) => `<option value="${r}" ${gst === r ? "selected" : ""}>${r}%</option>`).join("")}</select>
+    <button type="button" class="btn-icon-action danger" style="justify-self:center" title="Remove" onclick="removePbItem(this)"><i class="fa-solid fa-xmark"></i></button>
   </div>`;
 }
+
 function addPbItem() { document.getElementById("pbItems")?.insertAdjacentHTML("beforeend", pbItemRow()); }
 function removePbItem(btn) {
   if (document.querySelectorAll("#pbItems .line-item-row").length > 1) { btn.closest(".line-item-row").remove(); recalcPb(); }

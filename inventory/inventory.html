@@ -288,33 +288,7 @@
               <p class="page-subtitle mt-0.5">Track stock across warehouses, manage transfers, adjustments, and low-stock alerts.</p>
             </div>
             <div class="flex gap-2 flex-wrap">
-              <div class="relative inline-block" data-dd-trigger>
-                <button onclick="toggleFilterDD()" class="filter-btn inline-flex items-center gap-1.5 bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 font-semibold rounded-lg transition">
-                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M3 6h18M7 12h10M11 18h2"/>
-                  </svg>
-                  Filter
-                  <span id="filterBadge" class="hidden text-[9px] bg-primary text-white px-1.5 py-0.5 rounded-full">0</span>
-                </button>
-                <div id="filterDD" data-dd-menu class="hidden absolute top-full left-0 mt-2 w-56 bg-white border border-gray-200 rounded-xl shadow-lg p-3 z-50">
-                  <div class="mb-2">
-                    <label class="text-[9px] font-semibold text-gray-500 uppercase tracking-wide">Stock Status</label>
-                    <select id="filterStatus" onchange="filterInventory()" class="form-input text-[10px]">
-                      <option value="all">All Items</option>
-                      <option value="green">In Stock</option>
-                      <option value="amber">Low Stock</option>
-                      <option value="red">Critical</option>
-                    </select>
-                  </div>
-                  <div class="mb-2">
-                    <label class="text-[9px] font-semibold text-gray-500 uppercase tracking-wide">Warehouse</label>
-                    <select id="filterWarehouse" onchange="filterInventory()" class="form-input text-[10px]">
-                      <option value="all">All Warehouses</option>
-                    </select>
-                  </div>
-                  <button onclick="clearFilters()" class="text-[10px] text-primary font-semibold hover:underline">Clear Filters</button>
-                </div>
-              </div>
+              
 
               <button onclick="openAddStock()" class="inline-flex items-center gap-1.5 bg-primary hover:bg-primary-dark text-white text-[11px] font-semibold px-3 py-2 rounded-lg transition shadow-sm">
                 <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
@@ -354,6 +328,27 @@
               <div class="stat-label">Total Value</div>
               <div class="stat-value text-primary" id="totalValue">₹0</div>
             </div>
+          </div>
+
+          <!-- ===== SEARCH + FILTERS + RESET ===== -->
+          <div class="flex flex-wrap items-center gap-2 mb-3">
+            <div class="relative flex-1 min-w-[220px] max-w-[380px]">
+              <span class="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400"><i class="fa-solid fa-magnifying-glass text-[10px]"></i></span>
+              <input type="text" id="searchInput" oninput="onInventorySearch()" autocomplete="off" placeholder="Search name, SKU, category… (min 3 letters)"
+                class="w-full border border-gray-200 bg-white rounded-lg pl-7 pr-3 py-2 text-[11px] outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition placeholder:text-gray-400">
+            </div>
+            <select id="filterStatus" onchange="filterInventory()" class="border border-gray-200 bg-white rounded-lg px-3 py-2 text-[11px] outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary">
+              <option value="all">All Items</option>
+              <option value="green">In Stock</option>
+              <option value="amber">Low Stock</option>
+              <option value="red">Critical</option>
+            </select>
+            <select id="filterWarehouse" onchange="filterInventory()" class="border border-gray-200 bg-white rounded-lg px-3 py-2 text-[11px] outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary">
+              <option value="all">All Warehouses</option>
+            </select>
+            <button onclick="clearFilters()" title="Reset search & filters" class="inline-flex items-center gap-1.5 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 text-[11px] font-semibold px-3 py-2 rounded-lg transition">
+              <i class="fa-solid fa-rotate-left text-[10px]"></i> Reset
+            </button>
           </div>
 
           <!-- ===== INVENTORY TABLE ===== -->
@@ -753,7 +748,8 @@ function pickItem(prefix, el) {
 
     function getFilteredInventory() {
       var searchInput = document.getElementById('searchInput');
-      var q = searchInput ? searchInput.value.toLowerCase() : '';
+      var q = searchInput ? searchInput.value.trim().toLowerCase() : '';
+      if (q.length < 3) q = '';
       var status = document.getElementById('filterStatus').value || 'all';
       var warehouse = document.getElementById('filterWarehouse').value || 'all';
 
@@ -828,13 +824,19 @@ function pickItem(prefix, el) {
     document.addEventListener('siec:perms', function () { renderInventory(); });
     function filterInventory() { renderInventory(); }
 
+    var invSearchTimer;
+    function onInventorySearch() {
+      clearTimeout(invSearchTimer);
+      invSearchTimer = setTimeout(renderInventory, 300);
+    }
+
     function clearFilters() {
       document.getElementById('filterStatus').value = 'all';
       document.getElementById('filterWarehouse').value = 'all';
       var searchInput = document.getElementById('searchInput');
       if (searchInput) searchInput.value = '';
       renderInventory();
-      toggleFilterDD();
+      clearTimeout(invSearchTimer);
     }
 
     // =============================================================
@@ -1059,7 +1061,7 @@ function saveAdjustStock() {
     // =============================================================
 
     (function addSearchToTopbar() {
-      var searchContainer = document.querySelector('.app-main header');
+      var searchContainer = null; // search bar now lives below the stat cards
       if (searchContainer) {
         var searchHtml = `
           <div class="hidden sm:flex flex-1 max-w-[420px] relative ml-4">

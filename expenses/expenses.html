@@ -343,57 +343,7 @@
               <p class="page-subtitle mt-0.5">Record operational expenses and optionally allocate them to projects.</p>
             </div>
             <div class="flex gap-2 flex-wrap">
-              <div class="relative inline-block" data-dd-trigger>
-                <button onclick="toggleFilterDD()" class="filter-btn inline-flex items-center gap-1.5 bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 font-semibold rounded-lg transition">
-                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M3 6h18M7 12h10M11 18h2"/>
-                  </svg>
-                  Filter
-                  <span id="filterBadge" class="hidden text-[9px] bg-primary text-white px-3 py-0.5 rounded-full">0</span>
-                </button>
-                <div id="filterDD" data-dd-menu class="hidden absolute top-full right-0 mt-2 w-64 bg-white border border-gray-200 rounded-xl shadow-lg p-3 z-50">
-                  <div class="mb-2">
-                    <label class="text-[9px] font-semibold text-gray-500 uppercase tracking-wide">Quick Range</label>
-                    <select id="filterQuickRange" onchange="applyQuickRange(this.value)" class="form-input text-[10px]">
-                      <option value="">Custom</option>
-                      <option value="this_month">This Month</option>
-                      <option value="last_month">Last Month</option>
-                      <option value="this_quarter">This Quarter</option>
-                      <option value="this_year">This Year</option>
-                    </select>
-                  </div>
-                  <div class="grid grid-cols-2 gap-2 mb-2">
-                    <div>
-                      <label class="text-[9px] font-semibold text-gray-500 uppercase tracking-wide">From</label>
-                      <input type="date" id="filterDateFrom" onchange="filterExpenses()" class="form-input text-[10px]">
-                    </div>
-                    <div>
-                      <label class="text-[9px] font-semibold text-gray-500 uppercase tracking-wide">To</label>
-                      <input type="date" id="filterDateTo" onchange="filterExpenses()" class="form-input text-[10px]">
-                    </div>
-                  </div>
-                  <div class="mb-2">
-                    <label class="text-[9px] font-semibold text-gray-500 uppercase tracking-wide">Category</label>
-                    <select id="filterCategory" onchange="filterExpenses()" class="form-input text-[10px]">
-                      <option value="all">All Categories</option>
-                    </select>
-                  </div>
-                  <div class="mb-2">
-                    <label class="text-[9px] font-semibold text-gray-500 uppercase tracking-wide">Status</label>
-                    <select id="filterStatus" onchange="filterExpenses()" class="form-input text-[10px]">
-                      <option value="all">All Status</option>
-                      <option value="pending">Pending</option>
-                      <option value="approved">Approved</option>
-                      <option value="rejected">Rejected</option>
-                    </select>
-                  </div>
-                  <div class="mb-2">
-                    <label class="text-[9px] font-semibold text-gray-500 uppercase tracking-wide">Project</label>
-                      <div id="filterProjectWrap"></div>
-                  </div>
-                  <button onclick="clearFilters()" class="text-[10px] text-primary font-semibold hover:underline">Clear Filters</button>
-                </div>
-              </div>
+              
 
               <button onclick="openAddExpense()" class="inline-flex items-center gap-1.5 bg-primary hover:bg-primary-dark text-white text-[11px] font-semibold px-3 py-2 rounded-lg transition shadow-sm">
                 <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
@@ -447,6 +397,37 @@
               </div>
             </div>
 
+          </div>
+
+          <!-- ===== SEARCH + FILTERS + RESET ===== -->
+          <div class="flex flex-wrap items-center gap-2 mb-3">
+            <div class="relative flex-1 min-w-[220px] max-w-[320px]">
+              <span class="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400"><i class="fa-solid fa-magnifying-glass text-[10px]"></i></span>
+              <input type="text" id="searchInput" oninput="debouncedSearch()" autocomplete="off" placeholder="Search description, category, vendor… (min 3 letters)"
+                class="w-full border border-gray-200 bg-white rounded-lg pl-7 pr-3 py-2 text-[11px] outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition placeholder:text-gray-400">
+            </div>
+            <select id="filterCategory" onchange="filterExpenses()" class="border border-gray-200 bg-white rounded-lg px-3 py-2 text-[11px] outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary">
+              <option value="all">All Categories</option>
+            </select>
+            <select id="filterStatus" onchange="filterExpenses()" class="border border-gray-200 bg-white rounded-lg px-3 py-2 text-[11px] outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary">
+              <option value="all">All Status</option>
+              <option value="pending">Pending</option>
+              <option value="approved">Approved</option>
+              <option value="rejected">Rejected</option>
+            </select>
+            <div id="filterProjectWrap" class="w-48"></div>
+            <select id="filterQuickRange" onchange="applyQuickRange(this.value)" class="border border-gray-200 bg-white rounded-lg px-3 py-2 text-[11px] outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary">
+              <option value="">Custom Range</option>
+              <option value="this_month">This Month</option>
+              <option value="last_month">Last Month</option>
+              <option value="this_quarter">This Quarter</option>
+              <option value="this_year">This Year</option>
+            </select>
+            <input type="date" id="filterDateFrom" title="From date" onchange="filterExpenses()" class="border border-gray-200 bg-white rounded-lg px-2 py-2 text-[11px] outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary">
+            <input type="date" id="filterDateTo" title="To date" onchange="filterExpenses()" class="border border-gray-200 bg-white rounded-lg px-2 py-2 text-[11px] outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary">
+            <button onclick="clearFilters()" title="Reset search & filters" class="inline-flex items-center gap-1.5 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 text-[11px] font-semibold px-3 py-2 rounded-lg transition">
+              <i class="fa-solid fa-rotate-left text-[10px]"></i> Reset
+            </button>
           </div>
 
           <!-- ===== EXPENSES TABLE ===== -->
@@ -831,7 +812,7 @@
       params.set('project',  pr  ? pr.value  : 'all');
       if (df && df.value) params.set('dateFrom', df.value);
       if (dt && dt.value) params.set('dateTo',   dt.value);
-      if (q) params.set('search', q);
+      if (q.length >= 3) params.set('search', q);
       params.set('page', currentPage);
       params.set('size', pageSize);
       params.set('sort', sortField);
@@ -898,6 +879,7 @@
       if (dt) count++;
 
       var badge = document.getElementById('filterBadge');
+      if (!badge) return;
       if (count > 0) { badge.textContent = count; badge.classList.remove('hidden'); }
       else { badge.classList.add('hidden'); }
     }
@@ -1368,7 +1350,7 @@
       currentPage = 1;
       selectedIds.clear();
       loadExpenses();
-      toggleFilterDD();
+      clearTimeout(searchDebounceTimer); lastSearch = '';
     }
 
     // =============================================================
@@ -1699,7 +1681,7 @@
     // SEARCH IN TOPBAR
     // =============================================================
     (function addSearchToTopbar() {
-      var searchContainer = document.querySelector('.app-main header');
+      var searchContainer = null; // search bar now lives below the stat cards
       if (searchContainer) {
         var searchHtml = `
           <div class="hidden sm:flex flex-1 max-w-[420px] relative ml-4">
@@ -1721,9 +1703,13 @@
     })();
 
     var searchDebounceTimer = null;
+    var lastSearch = '';
     function debouncedSearch() {
       if (searchDebounceTimer) clearTimeout(searchDebounceTimer);
+      var si = document.getElementById('searchInput'), v = si ? si.value.trim() : '', eff = v.length >= 3 ? v : '';
+      if (eff === lastSearch) return;
       searchDebounceTimer = setTimeout(function() {
+        lastSearch = eff;
         currentPage = 1;
         loadExpenses();
       }, 350);
